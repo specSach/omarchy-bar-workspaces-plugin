@@ -1,0 +1,138 @@
+// Index the extra identifiers used by Omarchy web apps and terminal launchers.
+function aliases(entries) {
+  const index = new Map()
+  for (const entry of entries) {
+    const cls = entry.startupClass || ""
+    if (cls) index.set(cls, entry)
+    if (cls.startsWith("chrome-") && cls.includes("__"))
+      index.set(cls.split("__")[0] + "__", entry)
+    const flag = /(?:^|\s)--app-id=([^\s]+)/.exec(entry.execString || "")
+    if (flag) index.set(flag[1], entry)
+    if (entry.runInTerminal && entry.command && entry.command.length)
+      index.set("org.omarchy." + entry.command[0].split("/").pop(), entry)
+  }
+  return index
+}
+
+function group(windows, lookup) {
+  if (!windows.length) return []
+  const apps = new Map()
+  for (const window of windows) {
+    if (!window) continue
+    const surface = window.wayland
+    if (surface && surface.parent) continue
+    const id = (surface && surface.appId) || (window.lastIpcObject || {}).class || ""
+    const entry = id ? lookup(id) : null
+    const key = (entry && entry.id) || id || window.address
+    if (apps.has(key)) {
+      apps.get(key).windows.push(window)
+    } else {
+      apps.set(key, {
+        name: (entry && entry.name) || id || "◇",
+        icon: (entry && entry.icon) || "",
+        id: id,
+        key: key,
+        windows: [window]
+      })
+    }
+  }
+  return Array.from(apps.values())
+}
+
+function nextWindow(windows, active, steps) {
+  const n = windows.length
+  if (!n) return null
+  const i = windows.indexOf(active)
+  return windows[i < 0 ? 0 : ((i + steps) % n + n) % n]
+}
+
+function addressOf(window) {
+  const address = String(window && window.address || "").replace(/^0x/i, "")
+  return /^[a-f0-9]+$/i.test(address) ? "address:0x" + address : ""
+}
+
+// Keep delegates alive while they fade. Only plain strings are retained for
+// the outgoing tile; a closed Hyprland window must never be dereferenced.
+function syncTiles(model, apps, capacity, maxIcons) {
+  if (!model.count && (!capacity || !apps.length)) return
+  const count = Math.min(maxIcons, apps.length > capacity ? Math.max(1, capacity - 1) : apps.length, capacity)
+  const tiles = apps.slice(0, count).map(a => ({
+    uid: "app:" + a.key, appId: a.id, iconName: a.icon, label: a.name, badge: false, leaving: false
+  }))
+  if (capacity > count && apps.length > count)
+    tiles.push({ uid: "more", appId: "", iconName: "", label: "+" + (apps.length - count), badge: true, leaving: false })
+
+  const desired = new Map(tiles.map(tile => [tile.uid, tile]))
+  for (let i = 0; i < model.count; i++) {
+    const current = model.get(i)
+    const tile = desired.get(current.uid)
+    if (tile) {
+      // Another window of the same app changes the menu, not the tile.
+      if (current.leaving || current.label !== tile.label ||
+          current.iconName !== tile.iconName || current.appId !== tile.appId)
+        model.set(i, tile)
+      desired.delete(tile.uid)
+    } else if (!current.leaving) {
+      model.setProperty(i, "leaving", true)
+    }
+  }
+  // Insert before a retained +N badge. Opening/closing another app must
+  // never reorder surviving icons, even when the compositor reorders clients.
+  let end = model.count
+  if (end && model.get(end - 1).badge) end--
+  for (const tile of desired.values()) model.insert(end++, tile)
+}
+
+// Give each workspace a first slot before spending space on second icons.
+// The last slot doubles as a +N badge when there is overflow.
+function slots(counts, budget, maxIcons, active) {
+  const result = counts.map(() => 0)
+  const order = counts.map((_, i) => i)
+  if (active > 0 && active < counts.length) order.unshift(order.splice(active, 1)[0])
+  for (let pass = 0; pass <= maxIcons && budget > 0; pass++) {
+    for (const i of order) {
+      if (budget <= 0) break
+      if (counts[i] <= pass) continue
+      result[i]++
+      budget--
+    }
+  }
+  return result
+}
+
+// Patch by identity instead of resetting Repeater/ListView. In particular a
+// title change must not recreate icons or reset a scrolled window list.
+function reconcile(model, rows) {
+  const keys = new Set(rows.map(row => row.uid))
+  for (let i = model.count - 1; i >= 0; i--)
+    if (!keys.has(model.get(i).uid)) model.remove(i)
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (i === model.count) { model.append(row); continue }
+    if (model.get(i).uid !== row.uid) {
+      let j = i + 1
+      while (j < model.count && model.get(j).uid !== row.uid) j++
+      if (j === model.count) { model.insert(i, row); continue }
+      model.move(j, i, 1)
+    }
+    const old = model.get(i)
+    for (const key in row)
+      if (old[key] !== row[key]) model.setProperty(i, key, row[key])
+  }
+}
+
+// Only retain display data during removal. Never keep a dead client in QML.
+function menuRows(apps) {
+  const rows = []
+  for (const app of apps) {
+    let first = true
+    for (const win of app.windows) {
+      const uid = addressOf(win)
+      if (!uid) continue
+      rows.push({uid, first, appId: app.id, iconName: app.icon, appName: app.name,
+        total: app.windows.length})
+      first = false
+    }
+  }
+  return rows
+}

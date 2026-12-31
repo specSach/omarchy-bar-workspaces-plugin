@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "bar.workspaces_nt",
+  "name": "Bar Workspaces NT",
+  "version": "2.1.3",
+  "author": "specSach (based on Omarchy Workspaces)",
+  "description": "Workspace numbers and grouped application icons for the Omarchy bar.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "WorkspaceStrip.qml" },
+  "barWidget": {
+    "displayName": "Bar Workspaces NT",
+    "description": "Workspaces with application icons",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  },
+  "omarchy": { "clonedFrom": "omarchy.workspaces" }
+}
