@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -10,6 +11,10 @@ PopupCard {
   required property var controller
   required property var target
   readonly property var colors: controller.colors
+  readonly property var opts: controller.opts
+  property string actionUid: ""
+  property bool picking: false
+  function t(a,b) { return opts.language==="ru" ? a : b }
   bar: controller.bar
   // Keep the native panel indicator off the workspace strip.
   owner: header
@@ -19,8 +24,13 @@ PopupCard {
   padding: Style.space(10)
   margin: Style.space(5)
   borderColor: colors.cardBorder
-  contentWidth: fittedContentWidth(Style.space(288))
-  contentHeight: fittedContentHeight(header.height + Style.space(6) + Math.min(rowsHeight, Style.space(292)))
+  contentWidth: fittedContentWidth(Style.space(opts.cardWidth))
+  contentHeight: fittedContentHeight(header.height + Style.space(6) + Math.min(rowsHeight, rowLimit))
+  readonly property int rowLimit: {
+    let h=0
+    for (let i=0;i<Math.min(opts.cardRows,rows.count);i++) h+=rows.get(i).first ? firstHeight : nextHeight
+    return h
+  }
   readonly property int firstHeight: Style.space(44)
   readonly property int nextHeight: Style.space(26)
   property int groups: 0
@@ -54,25 +64,28 @@ PopupCard {
         if (win) index.set(Apps.addressOf(win), win)
     return index
   }
-  readonly property string current: open ? Apps.addressOf(controller.currentWindow()) : ""
+  readonly property string current: open && opts.highlight ? Apps.addressOf(controller.currentWindow()) : ""
   readonly property string currentMode: open ? controller.menuMode : ""
   onCurrentChanged: if (open) selected = current
   onCurrentModeChanged: if (open) mode = currentMode
   onSnapshotChanged: Qt.callLater(updateList)
   onTargetChanged: Qt.callLater(updateList)
+  onOptsChanged: Qt.callLater(updateList)
   function updateList() {
     if (!open) {
       if (!visible) { rows.clear(); workspaceId = -1 }
       return
     }
     const changed = workspaceId !== target.modelData
-    if (changed) rows.clear()
+    if (changed) { rows.clear(); actionUid="" }
     workspaceId = target.modelData
     digit = target.digit
     selected = current
     mode = currentMode
-    Apps.reconcile(rows, Apps.menuRows(snapshot))
-    groups = snapshot.length
+    const groupsData=opts.groupMenu ? snapshot : Apps.split(snapshot)
+    Apps.reconcile(rows, Apps.menuRows(groupsData))
+    groups = groupsData.length
+    if (!clients.has(actionUid)) actionUid=""
     windowCount = rows.count
     if (changed) {
       list.positionViewAtBeginning()
@@ -83,6 +96,17 @@ PopupCard {
     if (!open || workspaceId !== target.modelData) return
     const win = clients.get(uid)
     if (win) controller.activate(win)
+  }
+  function act(uid,action) {
+    if (!open || workspaceId!==target.modelData) return
+    const win=clients.get(uid)
+    if (!win) return
+    if (action==="move") { actionUid=uid; picking=true; return }
+    if (action==="copy" && !opts.privateTitles && win.title)
+      Quickshell.execDetached(["wl-copy","--",String(win.title).slice(0,4096)])
+    if (action==="close" && opts.closeButton && win.wayland) win.wayland.close()
+    if (typeof action==="number") controller.moveWindow(win,action)
+    actionUid=""
   }
 
   Item {
@@ -119,15 +143,25 @@ PopupCard {
     }
     Text {
       id: count
-      anchors.right: parent.right
+      anchors.right: find.left
       anchors.rightMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: strings.tn("windows", menu.windowCount).arg(Commons.I18n.formatNumber(menu.windowCount))
+      text: menu.opts.showCount ? strings.tn("windows", menu.windowCount).arg(Commons.I18n.formatNumber(menu.windowCount)) : ""
       color: menu.colors.cardText
       opacity: 0.8
       font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall
+    }
+    Text {
+      id: find
+      anchors.right: parent.right
+      visible: menu.windowCount>menu.opts.cardRows
+      width: visible ? Style.space(24) : 0; height: parent.height
+      horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+      textFormat: Text.PlainText; text: "󰍉"
+      font.family: Style.font.family; color: menu.colors.cardText
+      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: menu.controller.searchWindows(menu.workspaceId) }
     }
   }
 
@@ -141,13 +175,13 @@ PopupCard {
     boundsBehavior: Flickable.StopAtBounds
     model: rows
     add: Transition {
-      NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+      NumberAnimation { property: "opacity"; from: 0; to: 1; duration: menu.controller.duration(160,"showMs"); easing.type: Easing.OutCubic }
     }
     remove: Transition {
-      NumberAnimation { property: "opacity"; to: 0; duration: Style.duration(100); easing.type: Easing.OutCubic }
+      NumberAnimation { property: "opacity"; to: 0; duration: menu.controller.duration(100,"hideMs"); easing.type: Easing.OutCubic }
     }
     displaced: Transition {
-      NumberAnimation { property: "y"; duration: Style.duration(160); easing.type: Easing.OutCubic }
+      NumberAnimation { property: "y"; duration: menu.controller.duration(160,"moveMs"); easing.type: Easing.OutCubic }
     }
     delegate: Rectangle {
       id: row
@@ -156,14 +190,14 @@ PopupCard {
       required property string appName
       required property string iconName
       readonly property var client: menu.clients?.get(uid)
-      readonly property var liveTitle: client ? String(client.title || "").slice(0, 512).replace(/[\r\n\t]/g, " ") : null
+      readonly property var liveTitle: menu.opts.privateTitles ? "" : client ? String(client.title || "").slice(0, 512).replace(/[\r\n\t]/g, " ") : null
       property string caption: ""
       onLiveTitleChanged: if (liveTitle !== null) caption = liveTitle
       required property bool first
       required property int total
       readonly property bool current: uid === menu.selected
       property real highlight: area.containsMouse ? 0.17 : current ? 0.12 : 0
-      Behavior on highlight { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      Behavior on highlight { NumberAnimation { duration: menu.controller.duration(120,"hoverMs"); easing.type: Easing.OutCubic } }
       width: list.width
       height: first ? menu.firstHeight : menu.nextHeight
       radius: Style.space(6)
@@ -173,10 +207,11 @@ PopupCard {
         anchors.left: parent.left
         anchors.leftMargin: Style.space(7)
         anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(24)
+        width: Style.space(menu.opts.cardIcon)
         height: width
         active: row.first
         sourceComponent: Local.AppIcon {
+          fadeTime: menu.controller.duration(200,"themeMs")
           iconUrl: menu.controller.iconFor({id: row.appId, icon: row.iconName})
           Text {
             anchors.centerIn: parent
@@ -194,7 +229,7 @@ PopupCard {
         anchors.rightMargin: Style.space(8)
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: row.first && row.total > 1 ? "×" + Commons.I18n.formatNumber(row.total) : ""
+        text: hover.hovered ? "•••" : menu.opts.showCount && row.first && row.total > 1 ? "×" + Commons.I18n.formatNumber(row.total) : ""
         color: menu.colors.cardText
         opacity: 0.8
         font.family: Style.font.family
@@ -207,7 +242,7 @@ PopupCard {
         anchors.rightMargin: Style.space(4)
         anchors.verticalCenter: parent.verticalCenter
         Text {
-          visible: row.first
+          visible: row.first || menu.opts.privateTitles
           width: parent.width
           textFormat: Text.PlainText
           text: row.appName
@@ -220,7 +255,7 @@ PopupCard {
         }
         Text {
           width: parent.width
-          visible: row.total > 1 || (row.caption !== "" && row.caption !== row.appName)
+          visible: !menu.opts.privateTitles && (row.total > 1 || (row.caption !== "" && row.caption !== row.appName))
           textFormat: Text.PlainText
           text: row.caption || row.appName
           color: menu.colors.cardText
@@ -232,12 +267,54 @@ PopupCard {
           maximumLineCount: 1
         }
       }
+      HoverHandler { id: hover }
       MouseArea {
         id: area
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: menu.choose(row.uid)
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: m=>{
+          if (m.button===Qt.RightButton || (hover.hovered && m.x>=width-Style.space(30))) {
+            menu.picking=false
+            menu.actionUid=row.uid
+          } else menu.choose(row.uid)
+        }
+      }
+      Loader {
+        anchors.fill: parent
+        active: menu.actionUid===row.uid
+        sourceComponent: Rectangle {
+          radius: Style.space(5)
+          color: menu.colors.card
+          MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: menu.actionUid="" }
+          Row {
+            anchors.fill: parent
+            Repeater {
+              model: menu.picking ? menu.controller.ids.concat(["cancel"]) :
+                ["move"].concat(menu.opts.privateTitles?[]:["copy"],menu.opts.closeButton && row.client?.wayland?["close"]:[],["cancel"])
+              Text {
+                required property var modelData
+                width: parent.width/(parent.children.length-1)
+                height: parent.height
+                textFormat: Text.PlainText
+                text: modelData==="cancel"?"󰅖":modelData==="move"?menu.t("Перенос","Move"):
+                  modelData==="copy"?menu.t("Копия","Copy"):modelData==="close"?menu.t("Закрыть","Close"):
+                  String(menu.controller.slotOf(modelData)%(menu.opts.ten?11:10))
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                font.family: Style.font.family; font.pixelSize: Style.font.bodySmall
+                fontSizeMode: Text.HorizontalFit
+                color: modelData==="close" ? menu.colors.urgent : hit.containsMouse?menu.colors.accent:menu.colors.cardText
+                opacity: modelData===menu.workspaceId ? 0.4 : 1
+                MouseArea {
+                  id: hit
+                  anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                  onClicked: menu.act(row.uid,parent.modelData)
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

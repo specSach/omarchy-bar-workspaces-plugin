@@ -1,0 +1,22 @@
+[
+  {
+    "version": "3.0.0",
+    "ru": ["Настройки открываются через Shift + ПКМ по номеру или из меню панели.", "Добавлены живой предпросмотр, восемь стилей и готовые сценарии. Сохраняйте профили для разных экранов.", "Теперь можно скрыть заголовки окон, менять действия мыши и выбирать иконки приложений.", "История изменений доступна без интернета. Новые версии проверяются при открытии настроек."],
+    "en": ["Open settings with Shift + right-click on a number or from the bar menu.", "Explore a live preview, eight styles and built-in presets. Save profiles for different displays.", "Hide window titles, change mouse actions and choose application icons.", "Read release notes offline. New releases are checked when you open settings."]
+  },
+  {
+    "version": "2.1.3",
+    "ru": ["Карточка показывает режим именно того стола, на который наведён указатель: tiling, floating или scrolling."],
+    "en": ["The card displays the hovered workspace’s own layout: tiling, floating or scrolling."]
+  },
+  {
+    "version": "2.1.0",
+    "ru": ["Улучшены переходы тем и обновление иконок. Карточка создаётся по требованию."],
+    "en": ["Smoother theme and icon changes. Window cards now load on demand."]
+  },
+  {
+    "version": "2.0.0",
+    "ru": ["Группы приложений, выбор окон и перенос между рабочими столами."],
+    "en": ["Grouped applications, window selection and moves between workspaces."]
+  }
+]

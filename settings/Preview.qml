@@ -1,0 +1,149 @@
+import QtQuick
+import Quickshell
+import qs.Commons
+import ".." as Plugin
+import "../Options.js" as O
+
+Rectangle {
+  id: sample
+  required property var panel
+  readonly property var opts: !panel.opts ? O.defaults() : panel.trial ? Object.assign({},panel.opts,{style:panel.trial}) : panel.opts
+  readonly property var config: panel.prefs.data
+  property int scenario: 0
+  property int selected: 2
+  readonly property var scenarios: panel.t(
+    ["Обычный","Много окон","Группы","Пустые столы","Перенос","Срочное окно","Карточка","Вертикально"],
+    ["Normal","Overflow","Groups","Empty slots","Move","Urgent","Card","Vertical"])
+  readonly property bool vertical: scenario === 7
+  readonly property var ids: idKey ? idKey.split(",").map(Number) : []
+  readonly property string idKey: {
+    const own = new Map()
+    for (let i=1;i<=5;i++) own.set(i,workspaceById(i).toplevels.values.length > 0)
+    return O.ids(opts,0,selected,own,[]).join(",")
+  }
+  readonly property var capacities: {
+    const sizes=ids.map(id=>{
+      if (opts.style==="numbers" || opts.icons==="none" || (opts.icons==="active" && id!==selected)) return 0
+      const windows=workspaceById(id).toplevels.values
+      const count=opts.group ? new Set(windows.map(w=>w.wayland.appId)).size : windows.length
+      return Math.min(opts.maxIcons+(opts.overflow?1:0),count)
+    })
+    return opts.fixedWidth ? sizes.map(()=>Math.max(...sizes)) : sizes
+  }
+  readonly property var bar: null
+  readonly property int slots: 10
+  readonly property int block: 0
+  readonly property int guestGap: 0
+  readonly property int barSize: panel.host.barSize
+  readonly property int maxIcons: opts.maxIcons
+  readonly property int inset: Math.max(0,Math.floor((barSize-Style.space(opts.height))/2))
+  readonly property real dpr: sample.QsWindow.window?.devicePixelRatio || 1
+  readonly property int extent: Math.max(8,Math.min(Style.space(opts.iconSize),barSize-inset*2-Style.space(2)))
+  readonly property real iconSize: Math.round(extent*dpr)/dpr
+  readonly property int pitch: extent + Style.space(opts.iconGap)
+  readonly property int numberSize: Style.space((opts.style==="compact"?12:16)+opts.padding*2)
+  readonly property var menuTarget: null
+  readonly property var dragWindow: scenario===4 ? {workspace:{id:1}} : null
+  readonly property var hovered: scenario===4 ? delegates.itemAt(ids.indexOf(2)) : null
+  readonly property color emptyInk: colors.empty || panel.ink
+  readonly property alias colors: palette
+  Plugin.ThemePalette { id: palette; options: sample.opts }
+  readonly property var names: ["zen-browser","foot","omarchy-agent-opencode","firefox","omarchy-spotify","zed","telegram","chromium","kitty"]
+  function workspaceById(id) {
+    let list = id===1 ? [6] : id===2 ? [0,1,2] : id===3 ? [4] : []
+    if (scenario===1 && id===2) list = [0,1,2,3,4,5,6,7,8]
+    if (scenario===2 && id===2) list = [0,0,0,1,1]
+    if (scenario===3) list = []
+    return {toplevels:{values:list.map((n,i)=>({wayland:{appId:names[n]},address:String(100+id*10+i),urgent:scenario===5 && id===1}))}}
+  }
+  function activeWorkspaceId() { return selected }
+  function entryFor(key) { return {id:key,name:key,icon:key} }
+  function currentWindow() { return null }
+  function iconFor(app) { return panel.host.iconFor(app) }
+  function slotOf(id) { return id }
+  function blockOf(id) { return 0 }
+  function snap(value,origin) { return panel.host.snap(value,origin) }
+  function duration(ms,key) { return Style.duration(O.duration(opts,ms,key)) }
+  function play() { selected = selected===2 ? 3 : 2 }
+  radius: Style.space(11)
+  color: Util.alpha(panel.ink,0.048)
+  implicitHeight: Style.space(vertical ? 222 : scenario===6 ? 176 : 116)
+  Behavior on implicitHeight { NumberAnimation { duration: Style.duration(170); easing.type: Easing.OutCubic } }
+  Item {
+    anchors.fill: parent; anchors.bottomMargin: Style.space(47); clip: true
+    Rectangle {
+      visible: sample.opts.style==="connected"
+      anchors.fill: grid; radius: Style.space(10)
+      color: sample.colors.surface
+    }
+    Grid {
+      id: grid
+      anchors.centerIn: parent
+      anchors.verticalCenterOffset: sample.scenario===6 ? -Style.space(36) : 0
+      columns: sample.vertical ? 1 : Math.max(1,sample.ids.length)
+      spacing: Style.space(sample.opts.style==="connected"?0:sample.opts.style==="compact"?Math.min(2,sample.opts.gap):sample.opts.gap)
+      scale: Math.min(1,(parent.width-12)/Math.max(1,width),(parent.height-6)/Math.max(1,height))
+      enabled: false
+      Repeater {
+        id: delegates
+        model: sample.ids
+        Plugin.Capsule {
+          workspaceId: sample.ids[index] || 1
+          controller: sample
+        }
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      onClicked: m => {
+        const p=grid.mapFromItem(this,m.x,m.y)
+        const hit=grid.childAt(p.x,p.y)
+        if (hit?.workspaceId) sample.selected=hit.workspaceId
+      }
+    }
+    Rectangle {
+      visible: sample.scenario === 6
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      color: sample.colors.card; border.color: sample.colors.cardBorder
+      width: Math.min(parent.width-16,Style.space(sample.opts.cardWidth)); height: Style.space(73)
+      radius: Style.space(8)
+      Caption {
+        x: Style.space(12); y: Style.space(8); color: sample.colors.cardText
+        text: sample.panel.t("Стол ","Workspace ")+sample.selected+(sample.opts.showLayout?"   tiling":"")
+      }
+      Caption {
+        anchors.right: parent.right; anchors.rightMargin: Style.space(12); y: Style.space(8)
+        visible: sample.opts.showCount; color: sample.colors.cardText
+        text: sample.panel.t("3 окна","3 windows")
+      }
+      Rectangle {
+        anchors.bottom: parent.bottom; anchors.bottomMargin: Style.space(6)
+        x: Style.space(6); height: Style.space(36); width: parent.width-2*x
+        color: Util.alpha(sample.colors.accent,sample.opts.highlight?0.13:0)
+        radius: Style.space(5)
+        Plugin.AppIcon {
+          id: logo
+          anchors.verticalCenter: parent.verticalCenter; x: Style.space(6)
+          width: Style.space(sample.opts.cardIcon); height: width
+          iconUrl: parent.parent.visible ? sample.iconFor({id:"zen-browser",icon:"zen-browser"}) : ""
+        }
+        Caption {
+          anchors.left: logo.right; anchors.leftMargin: Style.space(8); anchors.right: parent.right
+          height: parent.height; color: sample.colors.cardText
+          text: "Zen Browser"+(sample.opts.privateTitles?"":"  ·  Omarchy Manual")
+        }
+      }
+    }
+  }
+  Row {
+    anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Style.space(9)
+    spacing: Style.space(6)
+    Press {
+      width: Math.min(Style.space(202),sample.width-Style.space(60))
+      text: sample.scenarios[sample.scenario]+"   󰅀"
+      onClicked: sample.panel.pick(sample.panel.t("Сценарий","Scenario"),sample.scenarios,sample.scenario,i=>{sample.scenario=i;sample.selected=2})
+    }
+    Press { text: "󰐊"; hint: sample.panel.t("Проверить анимацию","Replay"); onClicked: sample.play() }
+  }
+}

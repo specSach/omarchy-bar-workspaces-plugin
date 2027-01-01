@@ -13,7 +13,7 @@ Rectangle {
   property real start: 0
   property real progress: 0
   readonly property bool vertical: host.vertical
-  readonly property bool dragging: !!host.dragWindow && pointerArea.containsMouse
+  readonly property bool dragging: host.opts.dragPreview && !!host.dragWindow && pointerArea.containsMouse
   readonly property real cursor: presence > 0 ? (vertical ? pointerArea.mouseY : pointerArea.mouseX) + Style.space(7) : 0
   readonly property real end: destination ? destination.iconCenter(key) - width / 2 : start
   readonly property real position: Util.clamp(destination ? start + progress * (end - start) : cursor,
@@ -28,7 +28,7 @@ Rectangle {
     key = app.key
   }
   function land(app, source, target) {
-    if (!Style.duration(200)) return
+    if (!flight.duration) return
     if (!dragging) prepare(app)
     start = dragging ? position : source.iconCenter(key) - width / 2
     progress = 0
@@ -40,12 +40,12 @@ Rectangle {
     target: preview
     property: "progress"
     to: 1
-    duration: Style.duration(200)
+    duration: preview.host.duration(200,"moveMs")
     easing.type: Easing.OutCubic
     onFinished: preview.destination = null
   }
   property real presence: dragging || destination ? 1 : 0
-  Behavior on presence { NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
+  Behavior on presence { NumberAnimation { duration: preview.host.duration(90,"hoverMs"); easing.type: Easing.OutCubic } }
   opacity: presence * (1 - Math.pow(progress, 5))
   visible: host.available && opacity > 0
   width: host.iconSize + Style.space(6)

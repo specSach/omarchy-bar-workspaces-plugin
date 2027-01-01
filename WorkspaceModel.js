@@ -53,13 +53,13 @@ function addressOf(window) {
 
 // Keep delegates alive while they fade. Only plain strings are retained for
 // the outgoing tile; a closed Hyprland window must never be dereferenced.
-function syncTiles(model, apps, capacity, maxIcons) {
+function syncTiles(model, apps, capacity, maxIcons, overflow = true) {
   if (!model.count && (!capacity || !apps.length)) return
-  const count = Math.min(maxIcons, apps.length > capacity ? Math.max(1, capacity - 1) : apps.length, capacity)
+  const count = Math.min(maxIcons, overflow && apps.length > capacity ? Math.max(1, capacity - 1) : apps.length, capacity)
   const tiles = apps.slice(0, count).map(a => ({
     uid: "app:" + a.key, appId: a.id, iconName: a.icon, label: a.name, badge: false, leaving: false
   }))
-  if (capacity > count && apps.length > count)
+  if (overflow && capacity > count && apps.length > count)
     tiles.push({ uid: "more", appId: "", iconName: "", label: "+" + (apps.length - count), badge: true, leaving: false })
 
   const desired = new Map(tiles.map(tile => [tile.uid, tile]))
@@ -122,6 +122,27 @@ function reconcile(model, rows) {
 }
 
 // Only retain display data during removal. Never keep a dead client in QML.
+function split(apps) {
+  const result = []
+  for (const app of apps)
+    for (const win of app.windows)
+      if (win) result.push(Object.assign({},app,{key:app.key+":"+addressOf(win),windows:[win]}))
+  return result
+}
+
+function visibleApps(apps, rules, active, grouped) {
+  const list = grouped ? apps : split(apps)
+  const pinned = [], normal = []
+  for (const app of list) {
+    const policy = rules[app.id]?.policy
+    if (policy === "hide") continue
+    if (active && app.windows.includes(active)) pinned.unshift(app)
+    else if (policy === "pin") pinned.push(app)
+    else normal.push(app)
+  }
+  return pinned.concat(normal)
+}
+
 function menuRows(apps) {
   const rows = []
   for (const app of apps) {

@@ -1,0 +1,100 @@
+// Only data needed by the running bar. The editor and its catalogs load on demand.
+const enums = {
+  style: ["classic","minimal","soft","outline","compact","connected","numbers","icons"],
+  colors: ["system","accent","custom"], display: ["standard","dynamic","fixed"],
+  numbers: ["always","active","empty"], empty: ["dim","show","hide"],
+  icons: ["all","active","none"], motion: ["system","smooth","fast","eco","off","custom"],
+  activeClick: ["layout","menu","none"], iconClick: ["cycle","focus","menu","none"],
+  rightClick: ["menu","settings","none"], numberClick: ["focus","menu","none"],
+  language: ["ru","en"]
+}
+const ranges = {
+  iconSize:[14,10,22], fontSize:[12,9,18], height:[20,16,32], gap:[5,0,16],
+  iconGap:[3,0,12], padding:[4,0,12], radius:[100,0,100], border:[0,0,3],
+  opacity:[100,0,100], hoverScale:[104,100,115], count:[5,1,10], maxWidth:[0,0,50],
+  maxIcons:[3,1,5], enterDelay:[420,0,1200], leaveDelay:[230,50,1000],
+  cardWidth:[288,250,520], cardRows:[7,2,16], cardIcon:[24,14,32],
+  sensitivity:[100,25,200], threshold:[5,2,18], themeMs:[250,0,295],
+  showMs:[200,0,295], hideMs:[150,0,295], switchMs:[145,0,295], hoverMs:[120,0,295], moveMs:[200,0,295]
+}
+const flags = {
+  spare:true,ten:false,fixedWidth:false,group:true,overflow:true,appCount:false,activeFirst:false,
+  hoverMenu:true,groupMenu:true,showLayout:true,showCount:true,highlight:true,privateTitles:false,
+  closeButton:false,dragWindows:true,middleMove:true,shiftWheel:true,scroll:true,invert:false,
+  dragPreview:true,autoCheck:true
+}
+const paints = ["accent","surface","emptyColor","textColor","hoverColor","urgentColor","paper","dropColor","card","cardBorder"]
+function defaults() {
+  const out = Object.assign({}, flags)
+  for (const k in ranges) out[k] = ranges[k][0]
+  for (const k in enums) out[k] = enums[k][0]
+  for (const k of paints) out[k] = ""
+  return out
+}
+function object(v) { return !!v && typeof v === "object" && !Array.isArray(v) }
+function name(v) {
+  return typeof v === "string" && v.trim().length && v.length <= 128 &&
+    !/[\x00-\x1f]/.test(v) && !(v in Object.prototype)
+}
+function valid(key,v) {
+  if (!name(key)) return false
+  if (key in flags) return typeof v === "boolean"
+  if (key in enums) return enums[key].includes(v)
+  if (key in ranges) return Number.isInteger(v) && v >= ranges[key][1] && v <= ranges[key][2]
+  return paints.includes(key) && typeof v === "string" && (!v || /^#[0-9a-f]{6}$/i.test(v))
+}
+function validOptions(o) { return object(o) && Object.keys(o).every(k => valid(k,o[k])) }
+function blank() { return {schema:1, values:{}, presets:{}, screens:{}, rules:{}} }
+function parse(text) {
+  if (!text) return blank()
+  if (text.length > 131072) return null
+  try {
+    const data = JSON.parse(text)
+    if (!object(data) || data.schema !== 1 || !validOptions(data.values)) return null
+    for (const group of ["presets","screens","rules"]) {
+      const bag = data[group]
+      if (!object(bag) || Object.keys(bag).length > (group === "rules" ? 128 : 40)) return null
+      for (const k in bag) {
+        const v = bag[k]
+        if (!name(k)) return null
+        if (group === "presets" && !validOptions(v)) return null
+        if (group === "screens" && (!name(v) || !(v in data.presets))) return null
+        if (group === "rules" && (!object(v) || !["normal","hide","pin"].includes(v.policy) ||
+            typeof v.icon !== "string" || !/^[a-zA-Z0-9._+-]{0,128}$/.test(v.icon))) return null
+      }
+    }
+    return data
+  } catch (_) { return null }
+}
+function resolve(settings,data,screen) {
+  const base = defaults()
+  for (const k of Object.keys(settings || {}))
+    if (valid(k,settings[k])) base[k] = settings[k]
+  if (settings?.dynamic === true && !valid("display",settings?.display)) base.display = "dynamic"
+  Object.assign(base,data.values)
+  const profile = data.screens[screen] ? data.presets[data.screens[screen]] : null
+  if (profile) {
+    const global = {language:base.language,autoCheck:base.autoCheck}
+    Object.assign(base,profile,global)
+  }
+  return base
+}
+function duration(o,ms,key) {
+  if (o.motion === "off") return 0
+  if (o.motion === "eco") return key === "switchMs" ? 80 : 0
+  if (o.motion === "fast") return Math.round(ms * 0.6)
+  if (o.motion === "smooth") return Math.min(295,Math.round(ms * 1.22))
+  return o.motion === "custom" && key ? o[key] : ms
+}
+function ids(o,base,active,own,guests) {
+  const result = []
+  for (let i=1;i<=10;i++) {
+    const id = base+i
+    if (id === active || own.get(id) || (o.empty !== "hide" && o.display !== "dynamic" &&
+        (i <= o.count || (o.display === "standard" && own.has(id))))) result.push(id)
+  }
+  if (o.display === "dynamic" && o.spare) {
+    for (let n=base+1;n<=base+10;n++) if (!result.includes(n)) { result.push(n); break }
+  }
+  return result.sort((a,b)=>a-b).concat(guests.sort((a,b)=>a-b))
+}

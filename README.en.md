@@ -55,7 +55,45 @@ I use the right mouse button for moving windows because Omarchy reserves left-dr
 
 ## Settings
 
-I use `omarchy bar set` for configuration. Omarchy stores these options in the widget's entry in `~/.config/omarchy/shell.json`. Pass `--json` for numbers and booleans so `false` doesn't get stored as a string.
+**Shift + right-click a number** or run `omarchy-shell bar.workspaces_nt settings`. Select **EN** at the top. Press `Esc` to dismiss the editor or run `omarchy-shell bar.workspaces_nt close`.
+
+![Workspace settings and preview](docs/settings-en.png)
+
+### Add a menu entry
+
+For **Appearance → Menu Bar → Workspace Settings**, insert this entry into the object in `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Separate existing entries with a comma. The Git installer leaves your menu file alone.
+
+```json
+"appearance.top-bar.workspaces_nt": {
+  "icon": "󰍹",
+  "label": "Workspace Settings",
+  "description": "Workspaces · Настройки рабочих столов",
+  "aliases": ["workspaces", "рабочие столы"],
+  "when": "[[ -f ~/.config/omarchy/plugins/bar.workspaces_nt/settings/Settings.qml ]]",
+  "action": "omarchy-shell bar.workspaces_nt settings"
+}
+```
+
+### First steps
+
+1. **My presets → Save current** keeps your starting point. `Original` restores the classic 2.1.3 look. Try `Laptop` to save space, `Developer` for more icons, `Gaming` to avoid accidental switches or `Presentation` to hide titles and suppress hover cards.
+2. **Appearance** lets you change styles, sizes and colors. Choose a theme swatch or type `#RRGGBB`. Icons default to 14 px on the bar and 24 px in the popup. Bar height limits the actual icon size.
+3. **Workspaces**: Standard shows 1–5 plus existing workspaces. Fixed keeps a chosen number of slots. Dynamic shows active and occupied workspaces plus an optional free slot. Occupied and active workspaces remain accessible in all modes. The width cap is a percentage of the screen; `0` means automatic. Numbers take priority over icons when space is tight.
+4. **Icons → App rule**: choose a running app or type its `appId`. Hide or prioritize the icon, or enter a theme icon name such as `firefox`. Clear the name to restore the default. Hidden applications remain in the card.
+5. **Window cards**: right-click a row or click `•••` to move that window, copy its title using `wl-copy`, or close it if enabled. Closing is off by default. When the list exceeds the visible row count, click the search icon and use the arrow keys and `Enter`. Privacy hides titles, disables title copying and limits search to application names.
+6. **Controls and Motion**: adjust clicks, wheel sensitivity, drag threshold and transitions. Use `Ctrl + P` to replay the transition. System reduced motion takes precedence.
+
+The preview uses sample windows. Click a workspace or change scenarios without moving real windows. Edits save automatically after a short pause or when you release a slider. Click a value to type a number, right-click a field to reset it. Search via `Ctrl + F` by English or Russian label or technical key. `Ctrl + 1…9` switches sections. `Ctrl + Z` and `Ctrl + Shift + Z` undo and redo changes during the current session.
+
+### Profiles and recovery
+
+Use **Monitors** to bind a saved preset to an output. The editor changes global settings. To edit an assigned preset, apply it, make changes, then use **My presets → ••• → Overwrite with current**. Renaming a preset preserves assignments. Removing it restores global settings for those outputs.
+
+**Export** writes the global profile to `~/.config/omarchy/bar.workspaces_nt.preset.json`. Copy it to the same location on another computer and click **Import**. This excludes language, update preferences, app rules and monitor assignments. For a full backup copy `~/.config/omarchy/bar.workspaces_nt.json`. If the JSON is invalid, repair or restore the file and click the error in the sidebar to reload. **About → Reset all** also removes saved presets and rules.
+
+### Command line
+
+Priority, lowest first: built-in defaults → widget entry in `~/.config/omarchy/shell.json` → editor overrides → monitor preset. To use the CLI again, right-click a field to reset it and select the global profile. Pass `--json` for numbers and booleans so `false` doesn't get stored as a string.
 
 | Option | Default | What it does |
 |---|---|---|
@@ -95,6 +133,12 @@ The widget follows Omarchy's colors and icon set. When you switch themes, each i
 Each monitor has its own block of ten workspaces. `0` is the tenth workspace in that block. The widget also supports vertical bars.
 
 ## Updates and removal
+
+![What's new](docs/news-en.png)
+
+**What's new** displays local notes immediately. When settings open, at most once a day, Python 3 checks the latest stable GitHub release and retrieves `releases.json` from its tag. Cached notes in `~/.local/state/omarchy/bar.workspaces_nt.updates.json` remain available offline. Use **Check now** for a manual refresh or disable automatic checks in **About**. No polling runs while settings are closed.
+
+**Update** installs the displayed release after confirmation. It requires a clean Git checkout of this repository on `main`. The updater validates the tag, manifest and staged plugin, then keeps the previous directory and existing settings in `~/.local/state/omarchy/backups/bar.workspaces_nt/update.*/` and restarts the shell. To roll back manually, replace the installed plugin folder with the saved `bar.workspaces_nt` directory and run `omarchy restart shell`.
 
 **Update** a Git-managed installation:
 

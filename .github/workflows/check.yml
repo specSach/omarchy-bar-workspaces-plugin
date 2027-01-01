@@ -1,0 +1,13 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    steps:
+      - run: pacman -Syu --noconfirm git nodejs python
+      - uses: actions/checkout@v4
+      - run: node tests/model.cjs
+      - run: python -B -m unittest discover -s tests

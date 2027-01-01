@@ -6,12 +6,62 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Ui
 import "WorkspaceModel.js" as Apps
+import "Options.js" as Options
 import "." as Local
 
 BarWidget {
   id: root
   moduleName: "omarchy.workspaces"
   readonly property bool acceptsUnderFullscreen: true
+  readonly property string configPath: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/bar.workspaces_nt.json"
+  WatchedFile { id: preferences; path: root.configPath }
+  readonly property string diskText: preferences.text
+  readonly property var parsed: Options.parse(diskText)
+  property var lastGood: Options.blank()
+  onParsedChanged: if (parsed) lastGood = parsed
+  readonly property var config: parsed || lastGood
+  readonly property var opts: Options.resolve(settings, config, monitorName)
+  function duration(ms,key) { return Style.duration(Options.duration(opts,ms,key)) }
+  function reread() { preferences.reread() }
+  function applications() {
+    const result = new Map()
+    for (const workspace of Hyprland.workspaces.values)
+      for (const app of Apps.group(workspace.toplevels.values, key => root.entryFor(key)))
+        if (app.id && Options.name(app.id)) result.set(app.id, app.name)
+    return Array.from(result, pair => ({id:pair[0],name:pair[1]}))
+  }
+  function openSettings() {
+    if (!bar || bar.sessionLocked) return
+    const bars = typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : [root]
+    if (editing || bars.some(b => b?.editing)) return
+    close()
+    editor.setSource(Qt.resolvedUrl("settings/Settings.qml"), {host:root})
+  }
+  function searchWindows(id) {
+    if (locked || editing || !ids.includes(id)) return
+    close()
+    finder.setSource(Qt.resolvedUrl("settings/Finder.qml"),{host:root,workspaceId:id})
+  }
+  function endSearch() { finder.source="" }
+  Loader { id: finder }
+  readonly property bool editing: !!editor.item || !!finder.item
+  readonly property bool locked: !!bar?.sessionLocked
+  onLockedChanged: if (locked) dismissSettings()
+  function dismissSettings() {
+    endSearch()
+    if (editor.item && !editor.item.flush()) return
+    editor.source = ""
+  }
+  Loader { id: editor }
+  ShellIpc {
+    target: "bar.workspaces_nt"
+    function settings(): void {
+      const peers = root.bar?.moduleWidgets?.(root.moduleName) || []
+      const current = peers.find(b => b?.monitor?.focused) || root
+      current.openSettings()
+    }
+    function close(): void { root.broadcast("dismissSettings") }
+  }
 
   // Every monitor has workspaces 1-10 of its own, which Hyprland numbers in a
   // block of ten per monitor: 1-10, 11-20, and so on (see
@@ -81,8 +131,7 @@ BarWidget {
   // unplugged, which had no room to join this one's.
   function workspaceIds() {
     var base = root.block * root.slots
-    var dynamic = root.setting("dynamic", false)
-    var ids = dynamic ? [] : [base + 1, base + 2, base + 3, base + 4, base + 5]
+    const own = new Map()
     var guests = []
     var values = Hyprland.workspaces.values
 
@@ -90,21 +139,13 @@ BarWidget {
       var id = values[i].id
       if (id <= 0) continue
       if (root.blockOf(id) === root.block) {
-        if (dynamic && id !== root.activeWorkspaceId() && !values[i].toplevels.values.length) continue
-        if (ids.indexOf(id) === -1) ids.push(id)
+        own.set(id, values[i].toplevels.values.length > 0)
       } else if (values[i].monitor && values[i].monitor.name === root.monitorName) {
         guests.push(id)
       }
     }
 
-    if (dynamic) {
-      for (let n = base + 1; n <= base + root.slots; n++) {
-        if (!ids.includes(n)) { ids.push(n); break }
-      }
-    }
-    ids.sort(function(left, right) { return left - right })
-    guests.sort(function(left, right) { return left - right })
-    return ids.concat(guests)
+    return Options.ids(opts,base,activeWorkspaceId(),own,guests)
   }
 
   function dispatch(expression) {
@@ -139,7 +180,7 @@ BarWidget {
 
   // Read the open card's actual Hyprland ID, independent of focus and of
   // the monitor-local digit. Moving into the popup keeps the same target.
-  readonly property int modeWorkspace: menu?.open && menu.target ? menu.target.modelData : -1
+  readonly property int modeWorkspace: opts.showLayout && menu?.open && menu.target ? menu.target.modelData : -1
   onModeWorkspaceChanged: showMenuMode()
   property string menuMode: ""
   property bool modeStale: false
@@ -253,7 +294,10 @@ BarWidget {
   }
 
   Local.IconTheme { id: icons }
-  function iconFor(app) { return icons.iconFor(app) }
+  function iconFor(app) {
+    const override = config.rules[app.id]?.icon
+    return override ? icons.iconFor({icon:override,id:app.id}) || icons.iconFor(app) : icons.iconFor(app)
+  }
 
   // Avoid rebuilding every delegate on a compositor refresh.
   readonly property string idKey: workspaceIds().join(",")
@@ -266,17 +310,17 @@ BarWidget {
   }
   Component.onCompleted: syncDesks()
   onIdKeyChanged: Qt.callLater(syncDesks)
-  readonly property int inset: Math.min(Style.space(3), Math.floor(barSize / 6))
+  readonly property int inset: Math.max(0, Math.floor((barSize - Style.space(opts.height)) / 2))
   // Keep the pitch integral and independent of the output scale. Only the
   // artwork is snapped; pointer targets and animated layout stay continuous.
   readonly property real dpr: root.QsWindow.window?.devicePixelRatio || 1
-  readonly property int iconExtent: Math.max(8, Math.min(Style.space(14), barSize - inset * 2 - Style.space(2)))
+  readonly property int iconExtent: Math.max(8, Math.min(Style.space(opts.iconSize), barSize - inset * 2 - Style.space(2)))
   readonly property real iconSize: Math.round(iconExtent * dpr) / dpr
-  readonly property int pitch: iconExtent + Style.space(3)
+  readonly property int pitch: iconExtent + Style.space(opts.iconGap)
   function snap(position, origin) {
     return Math.round((origin + position) * dpr) / dpr - origin
   }
-  readonly property int maxIcons: Util.clamp(Math.floor(Number(setting("maxIcons", 3))) || 3, 1, 5)
+  readonly property int maxIcons: opts.maxIcons
   // The plugin API exposes sections, not other widgets' measured bounds.
   // Reserve the centered clock, its neighbours and other edge widgets.
   readonly property int stripBudget: {
@@ -289,29 +333,32 @@ BarWidget {
     const neighbours = (layout[end ? "centerEnd" : "centerBegin"] || []).length
     const center = (layout.center || []).length
     const reserve = Style.space(24 + (vertical ? 24 : 70) * center + (neighbours + siblings) * (vertical ? 28 : 40))
-    return Math.max(0, Math.floor(span / 2) - reserve)
+    return Math.max(0, Math.min(Math.floor(span / 2) - reserve,opts.maxWidth ? Math.floor(span*opts.maxWidth/100) : span))
   }
   readonly property real stripPadding: Style.spaceReal(1.5)
   readonly property int guestGap: ids.some((id, i) => i > 0 && blockOf(id) !== block && blockOf(ids[i - 1]) === block)
     ? Style.space(6) : 0
   readonly property real contentBudget: stripBudget - stripPadding - guestGap
   readonly property int cellBudget: Math.floor(contentBudget / Math.max(ids.length, 1))
-  readonly property int gap: Util.clamp(cellBudget - Style.space(24), Style.space(2), Style.space(5))
-  readonly property int numberSize: Util.clamp(cellBudget - gap, Style.space(16), Style.space(24))
+  readonly property int gap: Math.max(0,Math.min(cellBudget - Style.space(20),Style.space(opts.style === "connected" ? 0 : opts.style === "compact" ? Math.min(2,opts.gap) : opts.gap)))
+  readonly property int numberSize: Util.clamp(cellBudget - gap, Style.space(16), Style.space((opts.style === "compact" ? 12 : 16) + opts.padding * 2))
   readonly property var capacities: {
     const room = contentBudget - ids.length * numberSize - Math.max(0, ids.length - 1) * gap
     const counts = ids.map(() => 0)
     for (const child of grid.children) {
       if (!(child instanceof Local.Capsule)) continue
       const i = ids.indexOf(child.modelData)
-      if (i >= 0) counts[i] = child.appCount
+      if (i >= 0) counts[i] = child.tileApps.length
     }
-    return Apps.slots(counts, Math.floor(room / pitch), maxIcons, ids.indexOf(activeWorkspaceId()))
+    const budget = Math.floor(room / pitch)
+    const cap = maxIcons + (opts.overflow ? 1 : 0)
+    if (opts.fixedWidth) return counts.map(() => Math.max(0,Math.min(cap,Math.floor(budget / counts.length),Math.max(...counts))))
+    return Apps.slots(counts.map(n=>Math.min(n,cap)), budget, maxIcons, ids.indexOf(activeWorkspaceId()))
   }
 
-  Local.ThemePalette { id: palette }
+  Local.ThemePalette { id: palette; options: root.opts }
   readonly property alias colors: palette
-  readonly property color emptyInk: root.bar ? root.bar.barForeground : palette.ink
+  readonly property color emptyInk: palette.empty || (root.bar ? root.bar.barForeground : palette.ink)
   function currentWindow() {
     const active = ToplevelManager.activeToplevel
     return (active && Hyprland.toplevels.values.find(w => w.wayland === active))
@@ -335,7 +382,7 @@ BarWidget {
     const destination = workspaces.itemAt(ids.indexOf(target))
     if (source && source.modelData === win.workspace.id && destination && destination.modelData === target) {
       const app = source.apps.find(a => a.windows.includes(win))
-      if (app) preview.land(app, source, destination)
+      if (app && opts.dragPreview) preview.land(app, source, destination)
     }
     dispatch('hl.dsp.window.move({ workspace = "' + target + '", follow = false, window = "' + addr + '" })')
   }
@@ -369,7 +416,7 @@ BarWidget {
   function showMenu(item) {
     enterDelay.stop()
     leaveDelay.stop()
-    if (!available || !item || !item.occupied || dragWindow || !ids.includes(item.modelData)) {
+    if (editing || !available || !item || !item.occupied || dragWindow || !ids.includes(item.modelData)) {
       close()
       return
     }
@@ -389,15 +436,15 @@ BarWidget {
       leaveDelay.stop()
       if (pointer.pressed || dragWindow || !available) return
       if (menuRequested && menuTarget === hovered) return
-      if (!hovered.occupied || !setting("hoverMenu", true)) close()
+      if (!hovered.occupied || !opts.hoverMenu) close()
       else if (menu?.visible || menuRequested) showMenu(hovered)
       else enterDelay.restart()
     } else if (menuRequested) leaveDelay.restart()
   }
-  Timer { id: enterDelay; interval: 420; onTriggered: root.showMenu(root.hovered) }
+  Timer { id: enterDelay; interval: root.opts.enterDelay; onTriggered: root.showMenu(root.hovered) }
   Timer {
     id: leaveDelay
-    interval: 230
+    interval: root.opts.leaveDelay
     onTriggered: if (!root.menu?.containsMouse && !root.hovered) root.close()
   }
   // Avoid constructing a PopupWindow, a list and translation watchers on
@@ -424,6 +471,13 @@ BarWidget {
 
   implicitWidth: root.vertical ? barSize : grid.implicitWidth + stripPadding
   implicitHeight: root.vertical ? grid.implicitHeight : barSize
+  Rectangle {
+    visible: root.opts.style === "connected"
+    anchors.fill: grid
+    anchors.margins: root.inset
+    radius: Style.space(10) * root.opts.radius / 100
+    color: Util.alpha(palette.surface,root.opts.opacity/100)
+  }
   Grid {
     id: grid
     columns: root.vertical ? 1 : Math.max(1, desks.count)
@@ -464,7 +518,7 @@ BarWidget {
     onExited: root.hovered = null
     onPositionChanged: mouse => {
       root.hovered = at(mouse.x, mouse.y)
-      if (valid && !canceledDrag && !dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) > Style.space(5)) {
+      if (valid && !canceledDrag && !dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) > Style.space(root.opts.threshold)) {
         dragging = true
         root.close()
       }
@@ -474,7 +528,12 @@ BarWidget {
       resetPress()
       start = Qt.point(mouse.x, mouse.y)
       pressedItem = at(mouse.x, mouse.y)
-      const app = mouse.button === Qt.RightButton && pressedItem && root.setting("dragWindows", true)
+      if (mouse.button === Qt.RightButton && (mouse.modifiers & Qt.ShiftModifier) && pressedItem?.overNumber(pointer,mouse.x,mouse.y)) {
+        resetPress()
+        root.openSettings()
+        return
+      }
+      const app = mouse.button === Qt.RightButton && pressedItem && root.opts.dragWindows
         ? pressedItem.appAt(pointer, mouse.x, mouse.y) : null
       if (app) {
         const current = root.currentWindow()
@@ -494,17 +553,20 @@ BarWidget {
       const item = at(mouse.x, mouse.y)
       if (item && root.dragWindow && mouse.button === Qt.RightButton) root.moveWindow(root.dragWindow, item.modelData)
       else if (item && item === pressedItem) {
-        if (mouse.button === Qt.MiddleButton && root.setting("middleMove", true) && item.overNumber(pointer, mouse.x, mouse.y))
+        if (mouse.button === Qt.MiddleButton && root.opts.middleMove && item.overNumber(pointer, mouse.x, mouse.y))
           root.moveWindow(root.currentWindow(), item.modelData)
-        else if (mouse.button === Qt.RightButton) root.showMenu(item)
+        else if (mouse.button === Qt.RightButton) {
+          if (root.opts.rightClick === "menu") root.showMenu(item)
+          else if (root.opts.rightClick === "settings") root.openSettings()
+        }
       }
       resetPress()
     }
     onWheel: wheel => {
       root.close()
-      const delta = wheel.angleDelta.y || wheel.angleDelta.x
-      if ((wheel.modifiers & Qt.ShiftModifier) && root.setting("shiftWheel", true)) root.cycleWindow(delta)
-      else root.scrollWorkspaces(delta)
+      const delta = (wheel.angleDelta.y || wheel.angleDelta.x) * root.opts.sensitivity / 100 * (root.opts.invert ? -1 : 1)
+      if ((wheel.modifiers & Qt.ShiftModifier) && root.opts.shiftWheel) root.cycleWindow(delta)
+      else if (root.opts.scroll) root.scrollWorkspaces(delta)
     }
   }
 

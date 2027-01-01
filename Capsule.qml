@@ -11,11 +11,14 @@ Item {
   readonly property int modelData: workspaceId
   required property int index
   readonly property var host: controller
+  readonly property var opts: host.opts
   readonly property bool vertical: host.vertical
   // Only watch this workspace's clients. Changes elsewhere may affect the
   // width budget, but shouldn't resolve these icons again.
   readonly property var workspace: host.workspaceById(modelData)
   readonly property var apps: workspace ? Apps.group(workspace.toplevels.values, key => host.entryFor(key)) : []
+  readonly property var tileApps: opts.icons === "none" || opts.style === "numbers" || (opts.icons === "active" && !shown)
+    ? [] : Apps.visibleApps(apps,host.config.rules,opts.activeFirst && shown ? host.currentWindow() : null,opts.group)
   readonly property int appCount: apps.length
   readonly property int capacity: host.capacities[host.ids.indexOf(modelData)] || 0
   readonly property int limit: host.maxIcons
@@ -24,22 +27,26 @@ Item {
   readonly property bool dropping: hovered && !!host.dragWindow && host.dragWindow.workspace?.id !== modelData
   readonly property bool occupied: appCount > 0
   readonly property bool urgent: !shown && apps.some(a => a.windows.some(w => w && w.urgent))
-  readonly property string digit: String(host.slotOf(modelData) % host.slots)
+  readonly property string digit: String(opts.ten ? host.slotOf(modelData) : host.slotOf(modelData) % host.slots)
+  readonly property bool drawNumber: !capacity || !tileApps.length ||
+    (opts.style !== "icons" && (opts.numbers === "always" || (opts.numbers === "active" && shown)))
+  readonly property int numberExtent: drawNumber || opts.fixedWidth ? host.numberSize : Style.space(opts.padding * 2)
   readonly property var colors: host.colors
   property real selection: shown ? 1 : 0
   property real fillLevel: occupied || hovered || shown ? 1 : 0
-  Behavior on selection { NumberAnimation { duration: Style.duration(145); easing.type: Easing.OutCubic } }
-  Behavior on fillLevel { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+  Behavior on selection { NumberAnimation { duration: host.duration(145,"switchMs"); easing.type: Easing.OutCubic } }
+  Behavior on fillLevel { NumberAnimation { duration: host.duration(120,"hoverMs"); easing.type: Easing.OutCubic } }
   readonly property color background: Util.mix(colors.surface, colors.accent, selection)
   readonly property color labelColor: {
-    if (fillLevel === 0) return Util.alpha(host.emptyInk, 0.6)
+    if (fillLevel === 0) return Util.alpha(host.emptyInk, opts.empty === "show" ? 1 : 0.6)
+    if (opts.style === "outline" || opts.opacity < 35 || (opts.style === "minimal" && !shown)) return host.emptyInk
     const text = selection === 1 ? colors.selectedText : selection === 0 ? colors.idleText
       : colors.guard(background, Util.mix(colors.surfaceInk, colors.accentInk, selection))
     return fillLevel === 1 ? text : Util.mix(Util.alpha(host.emptyInk, 0.6), text, fillLevel)
   }
   readonly property int before: index > 0 && host.blockOf(modelData) !== host.block
     && host.blockOf(host.ids[index - 1]) === host.block ? host.guestGap : 0
-  readonly property real length: before + (vertical ? strip.implicitHeight : strip.implicitWidth)
+  readonly property real length: before + (opts.fixedWidth ? host.numberSize + capacity * host.pitch : vertical ? strip.implicitHeight : strip.implicitWidth)
   width: vertical ? host.barSize : length
   height: vertical ? length : host.barSize
 
@@ -47,7 +54,7 @@ Item {
   property bool ready: false
   function sync() {
     // A delegate may be detached between a client event and this callLater.
-    if (capsule && capsule.parent && tiles) Apps.syncTiles(tiles, apps, capacity, limit)
+    if (capsule && capsule.parent && tiles && tileApps) Apps.syncTiles(tiles, tileApps, capacity, limit, opts.overflow)
   }
   function collect() {
     if (!tiles || !icons) return
@@ -60,7 +67,7 @@ Item {
     sync()
     ready = true
   }
-  onAppsChanged: if (ready) Qt.callLater(sync)
+  onTileAppsChanged: if (ready) Qt.callLater(sync)
   onCapacityChanged: if (ready) Qt.callLater(sync)
   onLimitChanged: if (ready) Qt.callLater(sync)
   onOccupiedChanged: if (!occupied && host.menuTarget === capsule) host.close()
@@ -92,24 +99,28 @@ Item {
     y: capsule.vertical ? capsule.before : host.inset
     width: parent.width - (capsule.vertical ? host.inset * 2 : capsule.before)
     height: parent.height - (capsule.vertical ? capsule.before : host.inset * 2)
-    radius: Math.min(width, height) / 2
+    radius: Math.min(width, height) * opts.radius / 200
     antialiasing: true
-    color: Util.alpha(capsule.background, capsule.fillLevel * (0.96 + 0.04 * capsule.selection))
+    readonly property real strength: opts.style === "outline" ? 0.15 : opts.style === "soft" ? 0.72 :
+      opts.style === "minimal" || opts.style === "connected" ? capsule.selection : 0.96 + 0.04 * capsule.selection
+    color: Util.alpha(capsule.background, capsule.fillLevel * strength * opts.opacity / 100)
+    border.width: opts.style === "outline" ? Math.max(1,opts.border) : opts.border
+    border.color: Util.alpha(capsule.colors.accent, capsule.fillLevel * (0.36 + 0.64 * capsule.selection))
     Rectangle {
       anchors.fill: parent
       radius: parent.radius
       color: "transparent"
       border.width: Style.space(2)
-      border.color: capsule.shown ? capsule.labelColor : capsule.colors.accent
+      border.color: capsule.colors.drop || (capsule.shown ? capsule.labelColor : capsule.colors.accent)
       opacity: capsule.dropping ? 1 : 0
-      Behavior on opacity { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
+      Behavior on opacity { NumberAnimation { duration: host.duration(110,"hoverMs"); easing.type: Easing.OutCubic } }
     }
     Rectangle {
       anchors.fill: parent
       radius: parent.radius
-      color: capsule.labelColor
+      color: capsule.colors.hover || capsule.labelColor
       opacity: capsule.hovered ? 0.07 : 0
-      Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      Behavior on opacity { NumberAnimation { duration: host.duration(120,"hoverMs"); easing.type: Easing.OutCubic } }
     }
   }
 
@@ -119,12 +130,12 @@ Item {
     y: capsule.vertical ? capsule.before : 0
     columns: capsule.vertical ? 1 : tiles.count + 1
     readonly property real fill: Math.min(1, Math.max(0,
-      ((capsule.vertical ? implicitHeight : implicitWidth) - host.numberSize) / host.pitch))
+      ((capsule.vertical ? implicitHeight : implicitWidth) - capsule.numberExtent) / host.pitch))
 
-    readonly property real offset: Style.space(4) * fill
+    readonly property real offset: Style.space(opts.padding) * fill
     Item {
-      width: capsule.vertical ? host.barSize : host.numberSize
-      height: capsule.vertical ? host.numberSize : host.barSize
+      width: capsule.vertical ? host.barSize : capsule.numberExtent
+      height: capsule.vertical ? capsule.numberExtent : host.barSize
       WidgetButton {
         id: number
         bar: host.bar
@@ -136,18 +147,21 @@ Item {
         onPressed: mouseButton => {
           if (mouseButton !== Qt.LeftButton) return
           host.close()
-          if (capsule.shown) host.cycleLayout()
-          else host.focusWorkspace(capsule.modelData)
+          const action = capsule.shown ? opts.activeClick : opts.numberClick
+          if (action === "layout") host.cycleLayout()
+          else if (action === "focus") host.focusWorkspace(capsule.modelData)
+          else if (action === "menu") host.showMenu(capsule)
         }
       }
       Text {
         anchors.centerIn: parent
-        anchors.horizontalCenterOffset: capsule.vertical ? 0 : -Style.space(2) * strip.fill
-        anchors.verticalCenterOffset: capsule.vertical ? -Style.space(2) * strip.fill : 0
+        visible: capsule.drawNumber
+        anchors.horizontalCenterOffset: capsule.vertical ? 0 : -strip.offset / 2
+        anchors.verticalCenterOffset: capsule.vertical ? -strip.offset / 2 : 0
         textFormat: Text.PlainText
         text: number.text
         font.family: number.fontFamily
-        font.pixelSize: Style.font.body
+        font.pixelSize: Math.min(host.barSize - 2, Style.space(opts.fontSize))
         font.bold: capsule.shown
         renderType: Text.NativeRendering
         scale: number.pressScale
@@ -177,7 +191,7 @@ Item {
         required property bool badge
         required property bool leaving
         readonly property Item hitArea: hit
-        readonly property var app: badge || leaving ? null : capsule.apps.find(a => "app:" + a.key === uid)
+        readonly property var app: badge || leaving ? null : capsule.tileApps.find(a => "app:" + a.key === uid)
         property bool entered: false
         Component.onCompleted: {
           if (capsule.ready) Qt.callLater(reveal)
@@ -188,7 +202,7 @@ Item {
         Behavior on progress {
           enabled: capsule.ready
           NumberAnimation {
-            duration: Style.duration(tile.leaving ? 150 : 200)
+            duration: tile.leaving ? host.duration(150,"hideMs") : host.duration(200,"showMs")
             easing.type: Easing.OutCubic
           }
         }
@@ -209,8 +223,8 @@ Item {
           labelVisible: false
           onPressed: mouseButton => {
             if (mouseButton !== Qt.LeftButton) return
-            if (tile.badge) host.showMenu(capsule)
-            else if (tile.app) host.activate(Apps.nextWindow(tile.app.windows, host.currentWindow(), 1))
+            if (tile.badge || opts.iconClick === "menu") host.showMenu(capsule)
+            else if (tile.app && opts.iconClick !== "none") host.activate(Apps.nextWindow(tile.app.windows, host.currentWindow(), opts.iconClick === "cycle" ? 1 : 0))
           }
         }
 
@@ -226,10 +240,10 @@ Item {
           opacity: tile.entered && !tile.leaving ? 1 : 0
           Behavior on opacity {
             enabled: capsule.ready
-            NumberAnimation { duration: Style.duration(tile.leaving ? 100 : 160); easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tile.leaving ? host.duration(100,"hideMs") : host.duration(160,"showMs"); easing.type: Easing.OutCubic }
           }
-          property real hoverScale: hit.tooltipHovered ? 1.04 : 1
-          Behavior on hoverScale { NumberAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } }
+          property real hoverScale: hit.tooltipHovered ? opts.hoverScale / 100 : 1
+          Behavior on hoverScale { NumberAnimation { duration: host.duration(100,"hoverMs"); easing.type: Easing.OutCubic } }
           scale: hit.pressScale * (0.95 + 0.05 * tile.progress) * hoverScale
           // Omarchy draws many transparent marks in the capsule's own
           // accent. Restore their native paper behind the mark on focus.
@@ -242,10 +256,11 @@ Item {
             radius: width / 2
             color: capsule.colors.paper
             opacity: capsule.shown && image.themed ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(145); easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: host.duration(145,"switchMs"); easing.type: Easing.OutCubic } }
           }
           Local.AppIcon {
             id: image
+            fadeTime: host.duration(200,"themeMs")
             anchors.fill: parent
             iconUrl: tile.badge ? "" : host.iconFor({icon: tile.iconName, id: tile.appId})
           }
@@ -260,6 +275,24 @@ Item {
             fontSizeMode: Text.HorizontalFit
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+          }
+          Loader {
+            active: opts.appCount && !!tile.app && tile.app.windows.length > 1
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: -Style.space(2)
+            sourceComponent: Rectangle {
+              height: Style.space(10); width: Math.max(height,amount.implicitWidth+2)
+              radius: height/2; color: capsule.labelColor
+              Text {
+                id: amount
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: String(tile.app?.windows.length || 0)
+                color: capsule.background
+                font.pixelSize: Style.space(8); font.bold: true
+              }
+            }
           }
         }
       }

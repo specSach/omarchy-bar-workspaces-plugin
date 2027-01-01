@@ -7,6 +7,7 @@ Item {
   id: icon
   required property string iconUrl
   property bool animateReplacement: true
+  property int fadeTime: Style.duration(200)
   readonly property bool ready: !!front && front.status === Image.Ready
   readonly property bool themed: ready && front.source.toString().includes("?theme=")
   readonly property bool missing: !ready && (!iconUrl || failed)
@@ -69,7 +70,7 @@ Item {
     property: "blend"
     from: 0
     to: 1
-    duration: Style.duration(200)
+    duration: icon.fadeTime
     easing.type: Easing.OutCubic
     onFinished: icon.commit()
   }
