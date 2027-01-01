@@ -25,13 +25,25 @@ PopupCard {
   margin: Style.space(5)
   borderColor: colors.cardBorder
   contentWidth: fittedContentWidth(Style.space(opts.cardWidth))
-  contentHeight: fittedContentHeight(header.height + Style.space(6) + Math.min(rowsHeight, rowLimit))
+  readonly property bool gridMode: opts.cardStyle==="grid"
+  readonly property bool mapped: opts.showMap || opts.cardStyle==="map"
+  readonly property var parts: controller.config.parts
+  readonly property int fixed: header.height+mapBox.height+actions.height+hint.height
+  readonly property int bodyHeight: Math.max(0,header.parent.height-fixed)
+  function offset(key) {
+    const sizes={heading:header.height,map:mapBox.height,windows:bodyHeight,actions:actions.height,hint:hint.height}
+    return parts.slice(0,parts.indexOf(key)).reduce((h,k)=>h+sizes[k],0)
+  }
+  property string pointed: ""
+  readonly property int columns: Math.max(2,Math.floor(contentWidth/Style.space(114)))
+  readonly property int gridRow: Style.space(67)
+  contentHeight: fittedContentHeight(fixed+(gridMode ? Math.min(opts.cardRows,Math.ceil(windowCount/columns))*gridRow : Math.min(rowsHeight,rowLimit)))
   readonly property int rowLimit: {
     let h=0
     for (let i=0;i<Math.min(opts.cardRows,rows.count);i++) h+=rows.get(i).first ? firstHeight : nextHeight
     return h
   }
-  readonly property int firstHeight: Style.space(44)
+  readonly property int firstHeight: Style.space(opts.cardStyle==="compact"?Math.max(30,opts.cardIcon+4):opts.cardStyle==="detailed"?55:44)
   readonly property int nextHeight: Style.space(26)
   property int groups: 0
   property int windowCount: 0
@@ -82,7 +94,8 @@ PopupCard {
     digit = target.digit
     selected = current
     mode = currentMode
-    const groupsData=opts.groupMenu ? snapshot : Apps.split(snapshot)
+    if (changed && mapped) controller.refreshMap()
+    const groupsData=opts.groupMenu && !gridMode ? snapshot : Apps.split(snapshot)
     Apps.reconcile(rows, Apps.menuRows(groupsData))
     groups = groupsData.length
     if (!clients.has(actionUid)) actionUid=""
@@ -102,7 +115,7 @@ PopupCard {
     const win=clients.get(uid)
     if (!win) return
     if (action==="move") { actionUid=uid; picking=true; return }
-    if (action==="copy" && !opts.privateTitles && win.title)
+    if (action==="copy" && Apps.titles(opts) && !Apps.masked(opts,controller.config.rules,win.wayland?.appId||win.lastIpcObject?.class||"") && win.title)
       Quickshell.execDetached(["wl-copy","--",String(win.title).slice(0,4096)])
     if (action==="close" && opts.closeButton && win.wayland) win.wayland.close()
     if (typeof action==="number") controller.moveWindow(win,action)
@@ -114,14 +127,16 @@ PopupCard {
     function close() { menu.controller.close() }
     Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
     width: parent.width
-    height: Style.space(20)
+    y: menu.offset("heading")
+    height: menu.opts.showNumber || menu.opts.showCount || menu.opts.showLayout || find.visible ? Style.space(26) : 0
+    visible: height>0
     Text {
       id: desk
       anchors.left: parent.left
       anchors.leftMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: strings.t("workspace").arg(menu.digit)
+      text: menu.opts.showNumber?strings.t("workspace").arg(menu.digit):""
       color: menu.colors.cardText
       font.family: Style.font.family
       font.bold: true
@@ -167,13 +182,13 @@ PopupCard {
 
   ListView {
     id: list
-    anchors.top: header.bottom
-    anchors.topMargin: Style.space(6)
-    anchors.bottom: parent.bottom
+    y: menu.offset("windows")
+    height: menu.bodyHeight
+    visible: !menu.gridMode
     width: parent.width
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    model: rows
+    model: menu.gridMode?null:rows
     add: Transition {
       NumberAnimation { property: "opacity"; from: 0; to: 1; duration: menu.controller.duration(160,"showMs"); easing.type: Easing.OutCubic }
     }
@@ -190,13 +205,15 @@ PopupCard {
       required property string appName
       required property string iconName
       readonly property var client: menu.clients?.get(uid)
-      readonly property var liveTitle: menu.opts.privateTitles ? "" : client ? String(client.title || "").slice(0, 512).replace(/[\r\n\t]/g, " ") : null
+      readonly property bool masked: Apps.masked(menu.opts,menu.controller.config.rules,appId)
+      readonly property bool privateRow: masked || !Apps.titles(menu.opts)
+      readonly property var liveTitle: privateRow ? "" : client ? String(client.title || "").slice(0, 512).replace(/[\r\n\t]/g, " ") : null
       property string caption: ""
       onLiveTitleChanged: if (liveTitle !== null) caption = liveTitle
       required property bool first
       required property int total
       readonly property bool current: uid === menu.selected
-      property real highlight: area.containsMouse ? 0.17 : current ? 0.12 : 0
+      property real highlight: area.containsMouse || menu.pointed===uid ? 0.17 : current ? 0.12 : 0
       Behavior on highlight { NumberAnimation { duration: menu.controller.duration(120,"hoverMs"); easing.type: Easing.OutCubic } }
       width: list.width
       height: first ? menu.firstHeight : menu.nextHeight
@@ -209,7 +226,7 @@ PopupCard {
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(menu.opts.cardIcon)
         height: width
-        active: row.first
+        active: row.first && !row.masked
         sourceComponent: Local.AppIcon {
           fadeTime: menu.controller.duration(200,"themeMs")
           iconUrl: menu.controller.iconFor({id: row.appId, icon: row.iconName})
@@ -242,10 +259,10 @@ PopupCard {
         anchors.rightMargin: Style.space(4)
         anchors.verticalCenter: parent.verticalCenter
         Text {
-          visible: row.first || menu.opts.privateTitles
+          visible: row.first || row.privateRow
           width: parent.width
           textFormat: Text.PlainText
-          text: row.appName
+          text: row.masked ? menu.t("Окно","Window") : menu.opts.cardStyle==="compact" && row.caption?row.caption:row.appName
           color: menu.colors.cardText
           font.family: Style.font.family
           font.pixelSize: Style.font.body
@@ -255,7 +272,7 @@ PopupCard {
         }
         Text {
           width: parent.width
-          visible: !menu.opts.privateTitles && (row.total > 1 || (row.caption !== "" && row.caption !== row.appName))
+          visible: !row.privateRow && (!row.first || menu.opts.cardStyle!=="compact") && (row.total > 1 || (row.caption !== "" && row.caption !== row.appName))
           textFormat: Text.PlainText
           text: row.caption || row.appName
           color: menu.colors.cardText
@@ -266,8 +283,19 @@ PopupCard {
           elide: Text.ElideRight
           maximumLineCount: 1
         }
+        Text {
+          visible: row.first && menu.opts.cardStyle==="detailed" && !row.masked
+          textFormat: Text.PlainText
+          text: row.appId
+          width: parent.width; elide: Text.ElideRight; maximumLineCount: 1
+          color: menu.colors.cardText; opacity: 0.62
+          font.family: Style.font.family; font.pixelSize: Style.font.caption
+        }
       }
-      HoverHandler { id: hover }
+      HoverHandler {
+        id: hover
+        onHoveredChanged: if (hovered) menu.pointed=row.uid; else if (menu.pointed===row.uid) menu.pointed=""
+      }
       MouseArea {
         id: area
         anchors.fill: parent
@@ -292,7 +320,7 @@ PopupCard {
             anchors.fill: parent
             Repeater {
               model: menu.picking ? menu.controller.ids.concat(["cancel"]) :
-                ["move"].concat(menu.opts.privateTitles?[]:["copy"],menu.opts.closeButton && row.client?.wayland?["close"]:[],["cancel"])
+                ["move"].concat(row.privateRow?[]:["copy"],menu.opts.closeButton && row.client?.wayland?["close"]:[],["cancel"])
               Text {
                 required property var modelData
                 width: parent.width/(parent.children.length-1)
@@ -317,5 +345,62 @@ PopupCard {
         }
       }
     }
+  }
+  Loader {
+    id: mapBox
+    y: menu.offset("map"); width: parent.width; height: active && item?.hasData?Style.space(114):0
+    active: menu.mapped && menu.open
+    sourceComponent: Local.WindowMap { popup: menu }
+  }
+  Loader {
+    y: menu.offset("windows"); width: parent.width; height: menu.bodyHeight
+    active: menu.gridMode
+    sourceComponent: GridView {
+      id: cards
+      clip: true; cellWidth: width/menu.columns; cellHeight: menu.gridRow
+      model: rows
+      delegate: Rectangle {
+        id: cell
+        required property string appId
+        required property string appName
+        required property string iconName
+        required property string uid
+        readonly property bool hiddenApp: Apps.masked(menu.opts,menu.controller.config.rules,appId)
+        width: cards.cellWidth-3; height: cards.cellHeight-3
+        radius: Style.space(6); color: Util.alpha(menu.colors.cardText,click.containsMouse||menu.pointed===uid?0.17:menu.selected===uid?0.12:0.045)
+        Local.AppIcon {
+          width: Style.space(menu.opts.cardIcon); height: width; y: Style.space(5); anchors.horizontalCenter: parent.horizontalCenter
+          iconUrl: cell.hiddenApp?"":menu.controller.iconFor({icon:cell.iconName,id:cell.appId})
+        }
+        Text {
+          textFormat: Text.PlainText; width: parent.width-8; x: 4; y: parent.height-height-Style.space(6)
+          text: cell.hiddenApp?"•••":(Apps.titles(menu.opts)?menu.clients?.get(cell.uid)?.title:"") || cell.appName
+          color: menu.colors.cardText; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall
+          elide: Text.ElideRight; maximumLineCount: 1; horizontalAlignment: Text.AlignHCenter
+        }
+        MouseArea {
+          id: click; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+          acceptedButtons: Qt.LeftButton | Qt.RightButton
+          onEntered: menu.pointed=cell.uid
+          onExited: if (menu.pointed===cell.uid) menu.pointed=""
+          onClicked: m=>m.button===Qt.LeftButton?menu.choose(cell.uid):menu.controller.tool("move",menu.workspaceId,menu.clients.get(cell.uid))
+        }
+      }
+    }
+  }
+  Text {
+    id: actions
+    y: menu.offset("actions"); height: menu.opts.showTools?Style.space(30):0; visible: height>0; width: parent.width
+    textFormat: Text.PlainText; color: menu.colors.cardText; font.family: Style.font.family; font.pixelSize: Style.font.body
+    verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
+    text: menu.t("Действия со столом  →","Workspace actions  →")
+    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: menu.controller.tool("actions",menu.workspaceId) }
+  }
+  Text {
+    id: hint
+    y: menu.offset("hint"); height: menu.opts.showHints?Style.space(24):0; visible: height>0; width: parent.width
+    textFormat: Text.PlainText; color: menu.colors.cardText; opacity: 0.78; verticalAlignment: Text.AlignVCenter
+    font.family: Style.font.family; font.pixelSize: Style.font.caption; fontSizeMode: Text.HorizontalFit
+    text: menu.t("ЛКМ · перейти    ПКМ · ","Click · focus    Right-click · ")+(menu.gridMode?menu.t("перенос","move"):menu.t("действия","actions"))
   }
 }

@@ -22,7 +22,7 @@ Column {
     t("Активный и занятые столы всегда доступны. Лимит ширины сначала сокращает число иконок.","Active and occupied slots stay accessible. The width cap reduces icons first."),
     t("Правила меняют иконки на панели. Все окна остаются доступны из карточки.","Rules change bar icons. Every window stays accessible in its card."),
     t("ПКМ по строке открывает действия окна. Приватность также отключает копирование заголовков.","Right-click a row for window actions. Privacy also disables copying titles."),
-    t("Shift + ПКМ по номеру открывает настройки. Перетаскивание ЛКМ зарезервировано панелью.","Shift + right-click a number for settings. Left drag is reserved by the bar."),
+    t("Shift + ПКМ — настройки. Alt + ПКМ — действия со столом. Перетаскивание ЛКМ зарезервировано панелью.","Shift + right-click: settings. Alt + right-click: actions. Left drag is reserved by the bar."),
     t("Ctrl + P повторяет переход. Системное отключение анимаций имеет приоритет.","Ctrl + P replays the transition. System reduced motion always takes priority.")
   ]
   component Note: Local.Caption {
@@ -98,6 +98,11 @@ Column {
     }
   }
   Note { visible: page.panel.modifiedOnly && !page.panel.changed.length; text: page.t("Совпадает с образцом","Matches reference") }
+  Loader {
+    width: parent.width
+    active: !page.panel.modifiedOnly && (page.tab===3 || (page.tab===2 && page.panel.opts.sort==="manual"))
+    sourceComponent: Local.Order { panel: page.panel; cards: page.tab===3 }
+  }
   Note { visible: page.searching && query.text && !fields.count; text: page.t("Ничего не найдено","No matches") }
   Local.Press {
     visible: page.tab===14
@@ -126,7 +131,12 @@ Column {
       Local.Press {
         text: parent.labels[parent.policies.indexOf(parent.rule.policy)] || ""
         onClicked: page.panel.pick(parent.modelData,parent.labels,parent.policies.indexOf(parent.rule.policy),
-          i=>page.store.entry("rules",parent.modelData,{policy:parent.policies[i],icon:parent.rule.icon}))
+          i=>page.store.entry("rules",parent.modelData,Object.assign({},parent.rule,{policy:parent.policies[i]})))
+      }
+      Local.Press {
+        text: page.t("Приватное","Private"); selected: parent.rule.private===true
+        hint: page.t("Скрыть при выборочной приватности","Mask in selective privacy mode")
+        onClicked: page.store.entry("rules",parent.modelData,Object.assign({},parent.rule,{private:!parent.rule.private}))
       }
       Local.Press {
         text: parent.rule.icon || page.t("Системная иконка","System icon")

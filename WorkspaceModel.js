@@ -53,7 +53,7 @@ function addressOf(window) {
 
 // Keep delegates alive while they fade. Only plain strings are retained for
 // the outgoing tile; a closed Hyprland window must never be dereferenced.
-function syncTiles(model, apps, capacity, maxIcons, overflow = true) {
+function syncTiles(model, apps, capacity, maxIcons, overflow = true, ordered=false) {
   if (!model.count && (!capacity || !apps.length)) return
   const count = Math.min(maxIcons, overflow && apps.length > capacity ? Math.max(1, capacity - 1) : apps.length, capacity)
   const tiles = apps.slice(0, count).map(a => ({
@@ -81,6 +81,14 @@ function syncTiles(model, apps, capacity, maxIcons, overflow = true) {
   let end = model.count
   if (end && model.get(end - 1).badge) end--
   for (const tile of desired.values()) model.insert(end++, tile)
+  if (ordered) {
+    for (let i=0;i<tiles.length;i++) {
+      for (let j=i;j<model.count;j++) if (model.get(j).uid===tiles[i].uid) {
+        if (j!==i) model.move(j,i,1)
+        break
+      }
+    }
+  }
 }
 
 // Give each workspace a first slot before spending space on second icons.
@@ -141,6 +149,42 @@ function visibleApps(apps, rules, active, grouped) {
     else normal.push(app)
   }
   return pinned.concat(normal)
+}
+
+function masked(o,rules,id) {
+  return o.privacy==="apps" || o.privacy==="full" || (o.privacy==="selective" && rules[id]?.private===true)
+}
+function titles(o) { return !o.privateTitles && !["titles","apps","full"].includes(o.privacy) }
+function tiles(apps,o,data,active,opening) {
+  const list=apps.filter(a=>!masked(o,data.rules,a.id))
+  if (o.sort==="alphabet") list.sort((a,b)=>a.name.localeCompare(b.name))
+  if (o.sort==="opened") list.sort((a,b)=>opening.indexOf(a.windows[0])-opening.indexOf(b.windows[0]))
+  if (o.sort==="manual") {
+    const rank=a=>data.order.includes(a.id)?data.order.indexOf(a.id):999
+    list.sort((a,b)=>rank(a)-rank(b))
+  }
+  if (o.sort==="position") {
+    const pos=a=>a.windows[0]?.lastIpcObject?.at||[0,0]
+    list.sort((a,b)=>pos(a)[0]-pos(b)[0] || pos(a)[1]-pos(b)[1])
+  }
+  return visibleApps(list,data.rules,active,o.group)
+}
+
+function layout(apps) {
+  const boxes=[]
+  let l=Infinity, t=Infinity, r=-Infinity, b=-Infinity
+  for (const app of apps) for (const w of app.windows) {
+    const c=w?.lastIpcObject
+    if (!c?.at || !c.size || c.hidden || c.mapped===false) continue
+    const [x,y]=c.at, [width,height]=c.size
+    if (![x,y,width,height].every(Number.isFinite) || width<=0 || height<=0) continue
+    l=Math.min(l,x); t=Math.min(t,y); r=Math.max(r,x+width); b=Math.max(b,y+height)
+    boxes.push({uid:addressOf(w),app,x,y,width,height,floating:!!c.floating})
+    if (boxes.length>=64) return []
+  }
+  return boxes.sort((a,b)=>Number(a.floating)-Number(b.floating)).map(box=>Object.assign({},box,{
+    x:(box.x-l)/(r-l),y:(box.y-t)/(b-t),width:box.width/(r-l),height:box.height/(b-t)
+  }))
 }
 
 function menuRows(apps) {

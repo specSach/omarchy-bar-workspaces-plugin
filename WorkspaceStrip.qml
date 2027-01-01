@@ -20,7 +20,55 @@ BarWidget {
   property var lastGood: Options.blank()
   onParsedChanged: if (parsed) lastGood = parsed
   readonly property var config: parsed || lastGood
-  readonly property var opts: Options.resolve(settings, config, monitorName)
+  readonly property var baseOpts: Options.resolve(settings,config,monitorName)
+  property string temporaryName: ""
+  property var temporaryProfile: null
+  readonly property var opts: temporaryProfile ? Object.assign({},baseOpts,temporaryProfile) : baseOpts
+  readonly property var opening: opts.sort==="opened"?Hyprland.toplevels.values:[]
+  function temporary(name,values) {
+    temporaryName=name
+    temporaryProfile=values?Options.profile(Object.assign(Options.defaults(),values)):null
+    close()
+  }
+  function refreshMap() { Hyprland.refreshToplevels() }
+  function desktop(id) { return DesktopEntries.byId(id) }
+  function installedApps() {
+    return DesktopEntries.applications.values.filter(e=>Options.name(e.id)).map(e=>({id:e.id,name:e.name,icon:e.icon||""})).sort((a,b)=>a.name.localeCompare(b.name))
+  }
+  function screenTargets() {
+    const outputs=Quickshell.screens
+    const result=[]
+    for (const screen of outputs) {
+      const base=screen.name===monitorName ? block : blocks[screen.name]
+      if (!Number.isInteger(base) || base<0) continue
+      for (let i=1;i<=slots;i++) result.push({id:base*slots+i,screen:screen.name,slot:i})
+    }
+    if (!result.length) for (let i=1;i<=slots;i++) result.push({id:block*slots+i,screen:monitorName,slot:i})
+    return result
+  }
+  function liveWindows() { return Hyprland.toplevels.values }
+  function windowsAt(id) { return workspaceById(id)?.toplevels.values || [] }
+  property var previousMoves: []
+  function movePlan(plan,undo,follow) {
+    if (locked) return 0
+    const destinations=new Set(screenTargets().map(d=>d.id))
+    const current=new Set(liveWindows())
+    const reverse=[]
+    for (const step of plan) {
+      const w=step.win, addr=Apps.addressOf(w)
+      if (!addr || !current.has(w) || w.workspace?.id!==step.from || step.from===step.to ||
+          !destinations.has(step.to) || !destinations.has(step.from) || w.lastIpcObject?.pinned) continue
+      reverse.push({win:w,from:step.to,to:step.from})
+      dispatch('hl.dsp.window.move({ workspace = "'+step.to+'", follow = '+(follow?"true":"false")+', window = "'+addr+'" })')
+    }
+    if (undo) previousMoves=[]
+    else if (reverse.length && !follow) previousMoves=reverse
+    return reverse.length
+  }
+  function setLayout(id,mode) {
+    if (locked || id!==activeWorkspaceId() || !monitor?.focused || !["dwindle","floating","scrolling"].includes(mode)) return
+    Quickshell.execDetached(["omarchy-hyprland-workspace-layout-toggle",mode])
+  }
   function duration(ms,key) { return Style.duration(Options.duration(opts,ms,key)) }
   function reread() { preferences.reread() }
   function applications() {
@@ -37,10 +85,11 @@ BarWidget {
     close()
     editor.setSource(Qt.resolvedUrl("settings/Settings.qml"), {host:root})
   }
-  function searchWindows(id) {
-    if (locked || editing || !ids.includes(id)) return
+  function searchWindows(id) { tool("search",id) }
+  function tool(mode,id,win) {
+    if (locked || editing || (id && !ids.includes(id))) return
     close()
-    finder.setSource(Qt.resolvedUrl("settings/Finder.qml"),{host:root,workspaceId:id})
+    finder.setSource(Qt.resolvedUrl("settings/Finder.qml"),{host:root,workspaceId:id||0,mode,subject:win||currentWindow()})
   }
   function endSearch() { finder.source="" }
   Loader { id: finder }
@@ -53,13 +102,18 @@ BarWidget {
     editor.source = ""
   }
   Loader { id: editor }
+  function focusedBar() {
+    const peers=root.bar?.moduleWidgets?.(root.moduleName)||[]
+    return peers.find(b=>b?.monitor?.focused)||root
+  }
   ShellIpc {
+    id: service
     target: "bar.workspaces_nt"
-    function settings(): void {
-      const peers = root.bar?.moduleWidgets?.(root.moduleName) || []
-      const current = peers.find(b => b?.monitor?.focused) || root
-      current.openSettings()
-    }
+    function settings(): void { root.focusedBar().openSettings() }
+    function search(): void { root.focusedBar().searchWindows(0) }
+    function profiles(): void { root.focusedBar().tool("profiles",0) }
+    function actions(): void { const b=root.focusedBar(); b.tool("actions",b.activeWorkspaceId()) }
+    function undoMove(): void { const b=root.focusedBar(); b.movePlan(b.previousMoves,true,false) }
     function close(): void { root.broadcast("dismissSettings") }
   }
 
@@ -416,7 +470,7 @@ BarWidget {
   function showMenu(item) {
     enterDelay.stop()
     leaveDelay.stop()
-    if (editing || !available || !item || !item.occupied || dragWindow || !ids.includes(item.modelData)) {
+    if (editing || opts.privacy==="full" || !available || !item || !item.occupied || dragWindow || !ids.includes(item.modelData)) {
       close()
       return
     }
@@ -528,6 +582,12 @@ BarWidget {
       resetPress()
       start = Qt.point(mouse.x, mouse.y)
       pressedItem = at(mouse.x, mouse.y)
+      if (mouse.button===Qt.RightButton && (mouse.modifiers&Qt.AltModifier) && pressedItem) {
+        const id=pressedItem.modelData
+        resetPress()
+        root.tool("actions",id)
+        return
+      }
       if (mouse.button === Qt.RightButton && (mouse.modifiers & Qt.ShiftModifier) && pressedItem?.overNumber(pointer,mouse.x,mouse.y)) {
         resetPress()
         root.openSettings()
@@ -558,6 +618,7 @@ BarWidget {
         else if (mouse.button === Qt.RightButton) {
           if (root.opts.rightClick === "menu") root.showMenu(item)
           else if (root.opts.rightClick === "settings") root.openSettings()
+          else if (root.opts.rightClick!=="none") root.tool(root.opts.rightClick,root.opts.rightClick==="actions"?item.modelData:0)
         }
       }
       resetPress()

@@ -5,7 +5,10 @@ const enums = {
   numbers: ["always","active","empty"], empty: ["dim","show","hide"],
   icons: ["all","active","none"], motion: ["system","smooth","fast","eco","off","custom"],
   activeClick: ["layout","menu","none"], iconClick: ["cycle","focus","menu","none"],
-  rightClick: ["menu","settings","none"], numberClick: ["focus","menu","none"],
+  rightClick: ["menu","settings","none","actions","profiles","search"], numberClick: ["focus","menu","none"],
+  sort:["stable","opened","alphabet","position","manual"],
+  privacy:["normal","titles","apps","selective","full"],
+  cardStyle:["classic","compact","detailed","grid","map"],
   language: ["ru","en"], hints:["brief","full","off"]
 }
 const ranges = {
@@ -21,7 +24,7 @@ const flags = {
   spare:true,ten:false,fixedWidth:false,group:true,overflow:true,appCount:false,activeFirst:false,
   hoverMenu:true,groupMenu:true,showLayout:true,showCount:true,highlight:true,privateTitles:false,
   closeButton:false,dragWindows:true,middleMove:true,shiftWheel:true,scroll:true,invert:false,
-  dragPreview:true,autoCheck:true,rememberPage:false
+  dragPreview:true,autoCheck:true,rememberPage:false,showNumber:true,showMap:false,showTools:false,showHints:false
 }
 const paints = ["accent","surface","emptyColor","textColor","hoverColor","urgentColor","paper","dropColor","card","cardBorder"]
 function defaults() {
@@ -51,7 +54,8 @@ function profile(values) {
   return copy
 }
 function blank() {
-  return {schema:1,values:{},presets:{},screens:{},rules:{},favorites:[],swatches:[],favoriteIcons:[]}
+  return {schema:1,values:{},presets:{},screens:{},rules:{},favorites:[],swatches:[],favoriteIcons:[],
+    parts:["heading","map","windows","actions","hint"],order:[]}
 }
 function unique(items,max,valid) {
   return Array.isArray(items) && items.length<=max && new Set(items).size===items.length && items.every(valid)
@@ -64,6 +68,8 @@ function parse(text) {
     if (!object(raw) || raw.schema!==1 || !validOptions(raw.values) || !object(raw.presets) ||
         !object(raw.screens) || !object(raw.rules) || Object.keys(raw).some(k=>!name(k))) return null
     const data=Object.assign(blank(),raw)
+    if (!unique(data.parts,5,k=>blank().parts.includes(k)) || data.parts.length!==5 ||
+        !unique(data.order,128,name)) return null
     if (!unique(data.favorites,32,k=>name(k) && k!=="language" && k in defaults()) ||
         !unique(data.swatches,16,v=>!!v && valid("accent",v)) ||
         !unique(data.favoriteIcons,64,v=>name(v) && /^[a-zA-Z0-9._+-]+$/.test(v))) return null
@@ -76,6 +82,7 @@ function parse(text) {
         if (group === "presets" && !validOptions(v)) return null
         if (group === "screens" && (!name(v) || !(v in data.presets))) return null
         if (group === "rules" && (!object(v) || !["normal","hide","pin"].includes(v.policy) ||
+            ("private" in v && typeof v.private!=="boolean") ||
             typeof v.icon !== "string" || !/^[a-zA-Z0-9._+-]{0,128}$/.test(v.icon))) return null
       }
     }

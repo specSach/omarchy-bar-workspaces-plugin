@@ -17,8 +17,8 @@ Item {
   // width budget, but shouldn't resolve these icons again.
   readonly property var workspace: host.workspaceById(modelData)
   readonly property var apps: workspace ? Apps.group(workspace.toplevels.values, key => host.entryFor(key)) : []
-  readonly property var tileApps: opts.icons === "none" || opts.style === "numbers" || (opts.icons === "active" && !shown)
-    ? [] : Apps.visibleApps(apps,host.config.rules,opts.activeFirst && shown ? host.currentWindow() : null,opts.group)
+  readonly property var tileApps: opts.icons === "none" || opts.style === "numbers" || opts.privacy==="full" || (opts.icons === "active" && !shown)
+    ? [] : Apps.tiles(apps,opts,host.config,opts.activeFirst && shown ? host.currentWindow() : null,opts.sort==="opened"?host.opening:[])
   readonly property int appCount: apps.length
   readonly property int capacity: host.capacities[host.ids.indexOf(modelData)] || 0
   readonly property int limit: host.maxIcons
@@ -54,7 +54,7 @@ Item {
   property bool ready: false
   function sync() {
     // A delegate may be detached between a client event and this callLater.
-    if (capsule && capsule.parent && tiles && tileApps) Apps.syncTiles(tiles, tileApps, capacity, limit, opts.overflow)
+    if (capsule && capsule.parent && tiles && tileApps) Apps.syncTiles(tiles, tileApps, capacity, limit, opts.overflow,opts.sort!=="stable")
   }
   function collect() {
     if (!tiles || !icons) return
@@ -262,13 +262,13 @@ Item {
             id: image
             fadeTime: host.duration(200,"themeMs")
             anchors.fill: parent
-            iconUrl: tile.badge ? "" : host.iconFor({icon: tile.iconName, id: tile.appId})
+            iconUrl: tile.badge || Apps.masked(opts,host.config.rules,tile.appId) ? "" : host.iconFor({icon: tile.iconName, id: tile.appId})
           }
           Text {
             visible: image.missing
             anchors.fill: parent
             textFormat: Text.PlainText
-            text: tile.badge ? tile.label : tile.label.charAt(0).toUpperCase()
+            text: tile.badge ? tile.label : Apps.masked(opts,host.config.rules,tile.appId) ? "" : tile.label.charAt(0).toUpperCase()
             color: capsule.labelColor
             font.family: number.fontFamily
             font.pixelSize: tile.badge ? Style.font.caption : Style.font.bodySmall

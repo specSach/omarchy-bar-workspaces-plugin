@@ -3,6 +3,7 @@ import Quickshell
 import qs.Commons
 import ".." as Plugin
 import "../Options.js" as O
+import "../WorkspaceModel.js" as Apps
 
 Rectangle {
   id: sample
@@ -32,6 +33,7 @@ Rectangle {
     return opts.fixedWidth ? sizes.map(()=>Math.max(...sizes)) : sizes
   }
   readonly property var bar: null
+  readonly property var opening: []
   readonly property int slots: 10
   readonly property int block: 0
   readonly property int guestGap: 0
@@ -124,7 +126,7 @@ Rectangle {
       radius: Style.space(8)
       Caption {
         x: Style.space(12); y: Style.space(8); color: sample.colors.cardText
-        text: sample.panel.t("Стол ","Workspace ")+sample.selected+(sample.opts.showLayout?"   tiling":"")
+        text: (sample.opts.showNumber?sample.panel.t("Стол ","Workspace ")+sample.selected:"")+(sample.opts.showLayout?"   tiling":"")
       }
       Caption {
         anchors.right: parent.right; anchors.rightMargin: Style.space(12); y: Style.space(8)
@@ -132,6 +134,7 @@ Rectangle {
         text: sample.panel.t("3 окна","3 windows")
       }
       Rectangle {
+        visible: !mockMap.visible
         anchors.bottom: parent.bottom; anchors.bottomMargin: Style.space(6)
         x: Style.space(6); height: Style.space(36); width: parent.width-2*x
         color: Util.alpha(sample.colors.accent,sample.opts.highlight?0.13:0)
@@ -140,12 +143,32 @@ Rectangle {
           id: logo
           anchors.verticalCenter: parent.verticalCenter; x: Style.space(6)
           width: Style.space(sample.opts.cardIcon); height: width
-          iconUrl: parent.parent.visible ? sample.iconFor({id:"zen-browser",icon:"zen-browser"}) : ""
+          iconUrl: parent.parent.visible && !Apps.masked(sample.opts,sample.config.rules,"zen-browser") ? sample.iconFor({id:"zen-browser",icon:"zen-browser"}) : ""
         }
         Caption {
           anchors.left: logo.right; anchors.leftMargin: Style.space(8); anchors.right: parent.right
           height: parent.height; color: sample.colors.cardText
-          text: "Zen Browser"+(sample.opts.privateTitles?"":"  ·  Omarchy Manual")
+          text: Apps.masked(sample.opts,sample.config.rules,"zen-browser")?"•••":"Zen Browser"+(!Apps.titles(sample.opts)?"":"  ·  Omarchy Manual")
+        }
+      }
+      Row {
+        id: mockMap
+        visible: sample.opts.showMap || ["grid","map"].includes(sample.opts.cardStyle)
+        x: Style.space(5); anchors.bottom: parent.bottom; anchors.bottomMargin: x
+        width: parent.width-2*x; height: Style.space(38); spacing: 2
+        Repeater {
+          model: 3
+          Rectangle {
+            required property int index
+            width: (mockMap.width-4)*(sample.opts.cardStyle==="grid"?1/3:index===0?0.5:0.25)
+            height: mockMap.height; radius: 4; color: Util.alpha(sample.colors.accent,0.12)
+            border.color: sample.colors.cardBorder
+            Plugin.AppIcon {
+              readonly property string name: sample.names[parent.index]
+              anchors.centerIn: parent; width: Style.space(18); height: width
+              iconUrl: mockMap.visible && sample.scenario===6 && !Apps.masked(sample.opts,sample.config.rules,name)?sample.iconFor({id:name,icon:name}):""
+            }
+          }
         }
       }
     }

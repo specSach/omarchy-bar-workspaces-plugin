@@ -33,22 +33,27 @@ const sections = [
   ["icons","Где показывать","Show icons","Все столы|Активный|Нигде","All workspaces|Active only|Nowhere"],
   ["iconSize","Размер иконок","Icon size"],["iconGap","Между иконками","Icon gap"],
   ["maxIcons","Иконок на столе","Icons per workspace",""],["group","Группировать окна","Group windows"],
+  ["sort","Порядок иконок","Icon order","Стабильный|По открытию|По алфавиту|По расположению|Вручную","Stable|Opening order|Alphabetical|Position|Manual"],
   ["appCount","Число окон на иконке","Count on icon"],["overflow","Счётчик +N","Show +N"],
   ["activeFirst","Приоритет активного окна","Prioritize active window"]
  ],
  [
   ["hoverMenu","Открывать при наведении","Open on hover"],
   ["enterDelay","Задержка открытия","Open delay","ms"],["leaveDelay","Задержка закрытия","Close delay","ms"],
+  ["cardStyle","Стиль карточки","Card style","Классика|Компактный|Подробный|Сетка|Карта","Classic|Compact|Detailed|Grid|Map"],
   ["cardWidth","Ширина","Width"],["cardRows","Видимых строк","Visible rows",""],["cardIcon","Размер иконок","Icon size"],
+  ["showNumber","Номер стола","Workspace number"],["showMap","Карта окон","Window map"],
+  ["showTools","Быстрые действия","Quick actions"],["showHints","Подсказки управления","Gesture hints"],
   ["groupMenu","Группировать приложения","Group by app"],["showLayout","Режим расположения","Workspace layout"],
   ["showCount","Количество окон","Window count"],["highlight","Подсветка текущего","Highlight current"],
-  ["privateTitles","Приватность · скрыть заголовки","Privacy · hide titles"],["closeButton","Разрешить закрытие окон","Allow closing windows"]
+  ["privacy","Приватность","Privacy","Обычная|Без заголовков|Без приложений|Выборочная|Только номера","Normal|Hide titles|Hide apps|Selective|Numbers only"],
+  ["privateTitles","Всегда скрывать заголовки","Always hide titles"],["closeButton","Разрешить закрытие окон","Allow closing windows"]
  ],
  [
   ["numberClick","ЛКМ по номеру","Click number","Перейти|Карточка|Ничего","Switch|Window card|Nothing"],
   ["activeClick","ЛКМ по активному номеру","Click current number","Сменить режим|Карточка|Ничего","Cycle layout|Window card|Nothing"],
   ["iconClick","ЛКМ по иконке","Click icon","Перебор окон|Фокус|Карточка|Ничего","Cycle|Focus|Window card|Nothing"],
-  ["rightClick","Правая кнопка","Right click","Карточка|Настройки|Ничего","Window card|Settings|Nothing"],
+  ["rightClick","Правая кнопка","Right click","Карточка|Настройки|Ничего|Действия|Профили|Поиск окон","Window card|Settings|Nothing|Actions|Profiles|Find windows"],
   ["middleMove","Средняя кнопка · перенос","Middle-click move"],["dragWindows","Перенос правой кнопкой","Right-drag windows"],
   ["threshold","Порог перетаскивания","Drag threshold"],["dragPreview","Миниатюра при переносе","Drag preview"],
   ["scroll","Колёсико · столы","Scroll workspaces"],["shiftWheel","Shift + колёсико · окна","Shift + scroll windows"],
@@ -68,7 +73,7 @@ const groups={
   style:["Оформление","Appearance"],height:["Геометрия","Geometry"],radius:["Поверхность","Surface"],colors:["Цвета","Colors"],
   display:["Видимые столы","Visible workspaces"],ten:["Нумерация и ширина","Labels and width"],
   icons:["Размер и расположение","Size and placement"],group:["Группировка","Grouping"],
-  hoverMenu:["Открытие","Opening"],cardWidth:["Содержимое","Contents"],privateTitles:["Приватность и действия","Privacy and actions"],
+  hoverMenu:["Открытие","Opening"],cardStyle:["Содержимое","Contents"],privacy:["Приватность и действия","Privacy and actions"],
   numberClick:["Нажатия","Clicks"],dragWindows:["Перенос","Moving"],scroll:["Прокрутка","Scrolling"],
   motion:["Переходы","Transitions"],autoCheck:["Параметры редактора","Editor preferences"]
 }

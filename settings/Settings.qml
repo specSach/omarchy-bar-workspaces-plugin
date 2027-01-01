@@ -113,7 +113,7 @@ Item {
   function reset(all) {
     const values=Object.assign({},store.data.values)
     for (const spec of C.sections[page]) delete values[spec[0]]
-    store.apply(all ? O.blank() : Object.assign({},store.data,{values}))
+    store.apply(all ? O.blank() : Object.assign({},store.data,{values},page===2?{order:[]}:page===3?{parts:O.blank().parts}:{}))
   }
   Local.Archive { id: timeline }
   Local.Store {
