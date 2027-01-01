@@ -56,9 +56,41 @@ I use the right mouse button for moving windows because Omarchy reserves left-dr
 
 ## Settings
 
-**Shift + right-click a number** or run `omarchy-shell bar.workspaces_nt settings`. Select **EN** at the top. Press `Esc` to dismiss the editor or run `omarchy-shell bar.workspaces_nt close`.
+**Shift + right-click a number** or run `omarchy-shell bar.workspaces_nt settings`. Select **••• → English** at the top. Press `Esc` to go back or run `omarchy-shell bar.workspaces_nt close`.
 
 ![Workspace settings and preview](docs/settings-en.png)
+
+**Simple** puts seven everyday settings in one window. Click **Style**, hover over a thumbnail and check the preview above. Click to apply or press `Esc` to cancel. **Switch**, **Open** and **Move** act only on sample windows. Icon actions appear when icons are visible. **Reset basic settings** resets only these seven options.
+
+**Advanced** opens six sections. The mode is remembered separately from profiles. Switching back to Simple preserves all rules, gestures and monitor assignments. Use `Ctrl + F` to find hidden controls. For example, icon size is hidden in Numbers style.
+
+| Section | Contents |
+|---|---|
+| Appearance | Styles, colors and icons |
+| Workspaces | Labels, width, empty slots and monitors |
+| Windows | Cards, map and privacy |
+| Controls | Mouse actions, scrolling and motion |
+| Automation | Applications, workflows and automatic profiles |
+| Profiles | My presets, Overview with favorites, History |
+
+The **•••** menu at the top right holds window search, workspace actions, profile selection, history, help, updates, diagnostics and language. The magnifier next to it searches **settings**.
+
+<details>
+<summary>View the style gallery</summary>
+
+![Eight workspace styles with thumbnails](docs/gallery-en.png)
+
+</details>
+
+### Markers and motion
+
+Choose **Empty slots → Dots** or **Dashes**. Hover to reveal the number. The entire slot accepts clicks and drops. An active empty workspace keeps its number and pinned launchers keep their icons.
+
+In Dynamic mode, markers keep the first five slots visible instead of a single free slot. Change this under **Advanced → Workspaces → Persistent slots**. To show only the active and occupied workspaces again, choose Dim and turn off Extra free slot.
+
+**Flow** slides the highlight between workspaces, carries icons across the strip and briefly enlarges a focused app. Transfers may skip the flight when icons or destinations are hidden, across monitors or during bulk operations. **Native** keeps the familiar transitions, **Subtle** uses short fades without travel, and **Instant** turns motion off. Find individual timings and legacy modes under **Advanced → Controls → Motion**. System reduced motion always takes precedence.
+
+![Advanced mode with six sections](docs/advanced-en.png)
 
 ### Add a menu entry
 
@@ -75,7 +107,7 @@ For **Appearance → Menu Bar → Workspace Settings**, insert this entry into t
 }
 ```
 
-### First steps
+### Advanced settings
 
 1. **My presets → Save current** keeps your starting point. `Original` restores the classic 2.1.3 look. Try `Laptop` to save space, `Developer` for more icons, `Gaming` to avoid accidental switches or `Presentation` to hide titles and suppress hover cards.
 2. **Appearance** lets you change styles, sizes and colors. Choose a theme swatch or type `#RRGGBB`. Icons default to 14 px on the bar and 24 px in the popup. Bar height limits the actual icon size.

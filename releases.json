@@ -1,5 +1,20 @@
 [
   {
+    "version": "4.0.0",
+    "ru": [
+      "Основной режим собирает семь настроек на одном экране. В расширенном все возможности распределены по шести разделам. Смена режима сохраняет ваши параметры.",
+      "Нажмите «Стиль», чтобы примерить оформление из галереи. Выберите «Пустые столы → Точки» или «Штрихи»: при наведении появится номер.",
+      "Flow плавно перемещает подсветку и значки. Попробуйте переход, открытие и перенос в примере. Для коротких переходов без перелётов выберите Subtle.",
+      "В меню ••• находятся поиск окон, история, язык, справка и обновления. Ctrl + F по-прежнему ищет по всем настройкам."
+    ],
+    "en": [
+      "Simple puts seven essentials on one screen. Advanced organizes the full set of controls into six sections. Switching modes keeps your settings.",
+      "Open Style to preview the gallery. Use Empty slots → Dots or Dashes to reveal numbers on hover.",
+      "Flow glides between workspaces and carries icons across the strip. Try Switch, Open and Move in the preview. Choose Subtle for short fades without travel.",
+      "The ••• menu contains window search, history, language, help and updates. Ctrl + F still searches all settings."
+    ]
+  },
+  {
     "version": "3.3.0",
     "ru": [
       "Обзор собирает любимые настройки. F1 открывает примеры, Ctrl + F находит параметр по описанию, а история хранит до 20 точек восстановления.",
