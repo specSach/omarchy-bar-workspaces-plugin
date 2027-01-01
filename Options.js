@@ -6,7 +6,7 @@ const enums = {
   icons: ["all","active","none"], motion: ["system","smooth","fast","eco","off","custom"],
   activeClick: ["layout","menu","none"], iconClick: ["cycle","focus","menu","none"],
   rightClick: ["menu","settings","none"], numberClick: ["focus","menu","none"],
-  language: ["ru","en"]
+  language: ["ru","en"], hints:["brief","full","off"]
 }
 const ranges = {
   iconSize:[14,10,22], fontSize:[12,9,18], height:[20,16,32], gap:[5,0,16],
@@ -21,7 +21,7 @@ const flags = {
   spare:true,ten:false,fixedWidth:false,group:true,overflow:true,appCount:false,activeFirst:false,
   hoverMenu:true,groupMenu:true,showLayout:true,showCount:true,highlight:true,privateTitles:false,
   closeButton:false,dragWindows:true,middleMove:true,shiftWheel:true,scroll:true,invert:false,
-  dragPreview:true,autoCheck:true
+  dragPreview:true,autoCheck:true,rememberPage:false
 }
 const paints = ["accent","surface","emptyColor","textColor","hoverColor","urgentColor","paper","dropColor","card","cardBorder"]
 function defaults() {
@@ -41,16 +41,32 @@ function valid(key,v) {
   if (key in flags) return typeof v === "boolean"
   if (key in enums) return enums[key].includes(v)
   if (key in ranges) return Number.isInteger(v) && v >= ranges[key][1] && v <= ranges[key][2]
-  return paints.includes(key) && typeof v === "string" && (!v || /^#[0-9a-f]{6}$/i.test(v))
+  return paints.includes(key) && typeof v === "string" && (!v || /^#(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(v))
 }
 function validOptions(o) { return object(o) && Object.keys(o).every(k => valid(k,o[k])) }
-function blank() { return {schema:1, values:{}, presets:{}, screens:{}, rules:{}} }
+const globalKeys=["language","autoCheck","rememberPage","hints"]
+function profile(values) {
+  const copy=Object.assign({},values)
+  for (const key of globalKeys) delete copy[key]
+  return copy
+}
+function blank() {
+  return {schema:1,values:{},presets:{},screens:{},rules:{},favorites:[],swatches:[],favoriteIcons:[]}
+}
+function unique(items,max,valid) {
+  return Array.isArray(items) && items.length<=max && new Set(items).size===items.length && items.every(valid)
+}
 function parse(text) {
   if (!text) return blank()
   if (text.length > 131072) return null
   try {
-    const data = JSON.parse(text)
-    if (!object(data) || data.schema !== 1 || !validOptions(data.values)) return null
+    const raw=JSON.parse(text)
+    if (!object(raw) || raw.schema!==1 || !validOptions(raw.values) || !object(raw.presets) ||
+        !object(raw.screens) || !object(raw.rules) || Object.keys(raw).some(k=>!name(k))) return null
+    const data=Object.assign(blank(),raw)
+    if (!unique(data.favorites,32,k=>name(k) && k!=="language" && k in defaults()) ||
+        !unique(data.swatches,16,v=>!!v && valid("accent",v)) ||
+        !unique(data.favoriteIcons,64,v=>name(v) && /^[a-zA-Z0-9._+-]+$/.test(v))) return null
     for (const group of ["presets","screens","rules"]) {
       const bag = data[group]
       if (!object(bag) || Object.keys(bag).length > (group === "rules" ? 128 : 40)) return null
@@ -74,8 +90,7 @@ function resolve(settings,data,screen) {
   Object.assign(base,data.values)
   const profile = data.screens[screen] ? data.presets[data.screens[screen]] : null
   if (profile) {
-    const global = {language:base.language,autoCheck:base.autoCheck}
-    Object.assign(base,profile,global)
+    for (const k in profile) if (!globalKeys.includes(k)) base[k]=profile[k]
   }
   return base
 }

@@ -12,6 +12,16 @@ Rectangle {
   property color ink: Commons.Color.popups.text
   property color accent: Commons.Color.accent
   readonly property bool hovered: hit.containsMouse
+  function tip(open) {
+    if (!hint || (hint===text && !label.truncated && text.length>3)) return
+    let item=parent
+    while (item && !item.hintController) item=item.parent
+    if (!item) return
+    if (open) item.hintController.show(button,hint)
+    else item.hintController.hide(button)
+  }
+  onHoveredChanged: tip(hovered)
+  onActiveFocusChanged: tip(activeFocus)
   signal clicked()
   signal reset()
   implicitHeight: Style.space(32)
@@ -43,6 +53,6 @@ Rectangle {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
-    onClicked: m => { if (m.button === Qt.RightButton) button.reset(); else button.clicked() }
+    onClicked: m => { button.tip(false); if (m.button === Qt.RightButton) button.reset(); else button.clicked() }
   }
 }

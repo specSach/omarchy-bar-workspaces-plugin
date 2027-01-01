@@ -5,6 +5,7 @@ import "../Options.js" as Options
 Item {
   id: store
   required property var host
+  required property var archive
   property var data: host.config
   property string previous: ""
   property string error: ""
@@ -16,6 +17,7 @@ Item {
   property var start: null
   property string notice: ""
   property bool initialized: false
+  property var beforeSave: null
   Component.onCompleted: {
     data = host.config
     previous = host.diskText
@@ -30,6 +32,19 @@ Item {
     if (dirty) delay.restart()
   }
   function remember(old) { undo = undo.slice(-29).concat([old]); redo = [] }
+  function patch(changes) { return apply(Object.assign({},data,changes)) }
+  function favorite(group,value,offset) {
+    const items=data[group].slice()
+    const i=items.indexOf(value)
+    if (i<0) items.push(value)
+    else {
+      items.splice(i,1)
+      if (offset) items.splice(Math.max(0,i+offset),0,value)
+    }
+    const change={}
+    change[group]=items
+    return patch(change)
+  }
   function apply(next,restoring) {
     if (error || !Options.parse(JSON.stringify(next,null,2)+"\n")) return false
     if (JSON.stringify(data) === JSON.stringify(next)) return true
@@ -73,6 +88,7 @@ Item {
     if (writer.text() !== previous && writer.text() !== text) { error = "JSON: external edit"; return }
     dirty = false
     if (writer.text() === text) return
+    beforeSave=Options.parse(previous)
     previous = text
     writing = true
     writer.setText(text)
@@ -94,6 +110,8 @@ Item {
     blockAllReads: true
     printErrors: false
     onSaved: {
+      if (store.beforeSave) store.archive.save(store.beforeSave,false)
+      store.beforeSave=null
       store.writing = false
       store.host.reread()
       if (store.dirty && !store.start) store.flush()

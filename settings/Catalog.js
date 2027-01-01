@@ -3,8 +3,10 @@ const tabs = [
   ["󰏘","Внешний вид","Appearance"],["󰍹","Рабочие столы","Workspaces"],
   ["󰀻","Иконки","Icons"],["󰖲","Карточки окон","Window cards"],
   ["󰍽","Управление","Controls"],["󰓅","Анимации","Motion"],["󰍺","Мониторы","Monitors"],
-  ["󰆓","Мои пресеты","My presets"],["󰍉","Поиск","Search"],["󰚑","Что нового","What's new"],["󰋽","О плагине","About"]
+  ["󰆓","Мои пресеты","My presets"],["󰍉","Поиск","Search"],["󰚑","Что нового","What's new"],["󰋽","О плагине","About"],
+  ["󰋜","Обзор","Overview"],["󰋖","Справка","Help"],["󰋚","История","History"],["󰒓","Приложения","Applications"]
 ]
+const navigation=[11,8,0,1,2,3,4,5,6,14,7,13,12,9,10]
 const sections = [
  [
   ["style","Стиль","Style","Классика|Минимал|Мягкий|Контур|Компактный|Единый|Номера|Иконки","Classic|Minimal|Soft|Outline|Compact|Connected|Numbers|Icons"],
@@ -57,8 +59,64 @@ const sections = [
   ["themeMs","Переход темы","Theme transition","ms"],["showMs","Появление иконок","Icon entrance","ms"],
   ["hideMs","Исчезновение иконок","Icon exit","ms"],["switchMs","Переключение столов","Workspace switch","ms"],
   ["hoverMs","Наведение","Hover","ms"],["moveMs","Перенос","Move","ms"]
- ], [], [], [], [], [["autoCheck","Проверять GitHub при открытии","Check GitHub on open"]]
+ ], [], [], [], [], [["autoCheck","Проверять GitHub при открытии","Check GitHub on open"],
+  ["hints","Подсказки","Hints","Краткие|Подробные|Выключены","Brief|Detailed|Off"],
+  ["rememberPage","Открывать последний раздел","Remember last page"]]
 ]
+const fields=[].concat(...sections)
+const groups={
+  style:["Оформление","Appearance"],height:["Геометрия","Geometry"],radius:["Поверхность","Surface"],colors:["Цвета","Colors"],
+  display:["Видимые столы","Visible workspaces"],ten:["Нумерация и ширина","Labels and width"],
+  icons:["Размер и расположение","Size and placement"],group:["Группировка","Grouping"],
+  hoverMenu:["Открытие","Opening"],cardWidth:["Содержимое","Contents"],privateTitles:["Приватность и действия","Privacy and actions"],
+  numberClick:["Нажатия","Clicks"],dragWindows:["Перенос","Moving"],scroll:["Прокрутка","Scrolling"],
+  motion:["Переходы","Transitions"],autoCheck:["Параметры редактора","Editor preferences"]
+}
+const keywords={
+  motion:"тормозит лаги скорость плавность экономия slow lag battery performance speed",
+  iconSize:"маленькие иконки крупные размер масштаб small icons bigger scale",
+  privateTitles:"скрыть окна заголовок стрим экран запись hide windows streaming presentation privacy",
+  gap:"зазор отступ пробел spacing space",iconGap:"зазор отступ spacing",
+  style:"ноутбук компактный минимализм laptop compact minimal",
+  accent:"цвет активного акцент tint active color",
+  display:"пустые скрыть номера динамические dynamic empty",
+  group:"объединить одинаковые приложения repeat merge",
+  enterDelay:"время задержка наведение hover time",
+  dragWindows:"мышь перенос mouse drag",numberClick:"мышь клик кнопка mouse click",
+  shiftWheel:"мышь колесо mouse wheel",sensitivity:"тачпад touchpad"
+}
+function search(q) {
+  const parts=q.trim().toLowerCase().split(/\s+/)
+  return fields.filter(r=>{
+    const text=(r.join(" ")+" "+(keywords[r[0]]||"")).toLowerCase()
+    return parts.every(p=>text.includes(p))
+  })
+}
+function rows(keys) { return keys.map(k=>fields.find(s=>s[0]===k)).filter(Boolean) }
+const help={
+  style:["Меняет форму и содержимое капсул. Наведите на вариант, чтобы примерить его.","Changes capsule shape and content. Hover over a style to preview it."],
+  height:["Чем выше капсула, тем больше места для иконки. Предел — высота панели.","A taller capsule fits larger icons up to bar height."],
+  iconSize:["Высота капсулы ограничивает размер. Нажмите число для точного ввода.","Capsule height limits the actual size. Click the number for precise input."],
+  gap:["Свободное место между соседними столами. Уменьшается при нехватке ширины.","Space between workspaces. Shrinks when space runs out."],
+  iconGap:["Расстояние между приложениями внутри одного стола.","Space between apps on the same workspace."],
+  padding:["Меняет поля по краям капсулы и место вокруг номера.","Adjusts space around the number and at the capsule edges."],
+  maxIcons:["Лимит на один стол. Счётчик +N занимает отдельное место.","Per-workspace limit. The +N counter uses an extra slot."],
+  maxWidth:["Доля экрана в процентах. Ноль — автоматически. Первыми исчезают иконки.","Percent of screen width. Zero means automatic. Icons shrink away first."],
+  group:["Три окна браузера займут одно место. Все окна останутся в карточке.","Three browser windows share one icon. The card still lists every window."],
+  appCount:["Показывает число окон на иконке группы, например ×3.","Show the number of windows per group, e.g. ×3."],
+  display:["Динамический режим оставляет активный, занятые и при желании один свободный стол.","Dynamic mode keeps the current and occupied slots plus an optional free slot."],
+  spare:["Добавляет первый свободный номер для перехода или переноса.","Adds the first free slot for switching or moving."],
+  privateTitles:["Скрывает заголовки в карточке и поиске, отключает копирование.","Hides titles in cards and search and disables copying."],
+  closeButton:["Добавляет действие «Закрыть» в меню строки. Закрытие окна нельзя отменить здесь.","Adds Close to row actions. Closing a window cannot be undone here."],
+  hoverMenu:["Если выключить, карточка по-прежнему доступна назначенной кнопкой.","When off, the assigned mouse action still opens the card."],
+  threshold:["Сколько нужно пройти с зажатой ПКМ, чтобы начать перенос.","Pointer travel with right button held before dragging begins."],
+  motion:["Системное отключение анимации важнее этого режима. Ctrl + P повторит переход.","System reduced motion takes precedence. Ctrl + P replays the transition."],
+  autoCheck:["Проверяет стабильный релиз при открытии, максимум раз в сутки.","Check the stable release when opening settings, at most once daily."],
+  overflow:["+N показывает число скрытых значков. Нажмите для просмотра окон.","+N counts hidden icons. Click to see all windows."],
+  fixedWidth:["Резервирует одинаковое место под иконки на каждом столе.","Reserve the same number of icon slots on every workspace."],
+  activeFirst:["При нехватке места оставляет значок активного приложения.","Keep the focused app visible when space is limited."],
+  colors:["Системная палитра следует Omarchy. Свои цвета заменяют только выбранные роли.","System follows Omarchy. Custom colors replace only the roles you edit."]
+}
 const presets = [
  ["Original","Как в 2.1.3","As in 2.1.3",{}],
  ["Balanced","Мягкие цвета и компактные отступы","Soft colors, tighter spacing",{style:"soft",gap:4,radius:70}],
@@ -75,8 +133,5 @@ function visible(k,o) {
   if (k.endsWith("Ms")) return o.motion === "custom"
   if (k === "count") return o.display !== "dynamic" && o.empty !== "hide"
   if (k === "spare") return o.display === "dynamic"
-  if (k === "enterDelay") return o.hoverMenu
-  if (k === "threshold") return o.dragWindows
-  if (k === "appCount") return o.group
   return true
 }

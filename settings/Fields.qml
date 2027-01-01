@@ -1,5 +1,8 @@
 import QtQuick
+import Quickshell
+import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import "." as Local
 import "Catalog.js" as C
 
@@ -9,6 +12,9 @@ Column {
   readonly property var store: panel.prefs
   readonly property int tab: panel.page
   readonly property bool searching: tab===8
+  readonly property bool overview: tab===11
+  readonly property string favorites: store.data.favorites.join(",")
+  readonly property var quick: ["style","iconSize","maxIcons","display","hoverMenu","motion"]
   function find() { query.editor.forceActiveFocus(); query.editor.selectAll() }
   function t(a,b) { return panel.t(a,b) }
   readonly property var tips: [
@@ -41,18 +47,60 @@ Column {
     visible: page.searching && !query.text
     text: page.t("Поиск по русским и английским названиям и ключам настроек.","Search by Russian or English label, or setting key.")
   }
+  Column {
+    visible: page.overview && !page.panel.modifiedOnly
+    width: parent.width; spacing: Style.space(7)
+    Local.Press {
+      visible: !page.panel.archive.introduced
+      width: parent.width; height: Style.space(38); selected: true
+      text: page.t("󰋖   Первое знакомство · 5 коротких шагов   →","󰋖   Get started · 5 quick steps   →")
+      onClicked: page.panel.navigate(12)
+      onReset: { page.panel.archive.introduced=true; page.panel.archive.persist() }
+    }
+    Flow {
+      width: parent.width; spacing: Style.space(6)
+      Local.Press { text: page.t("󰍉  Найти окно","󰍉  Find window"); onClicked: page.panel.launchTool("search") }
+      Local.Press { text: page.t("󰆓  Профили","󰆓  Profiles"); onClicked: page.panel.navigate(7) }
+      Local.Press { text: page.t("󰋚  Восстановить","󰋚  Restore"); onClicked: page.panel.navigate(13) }
+      Local.Press { visible: page.panel.updates.available; text: "↑ "+page.panel.updates.latest; onClicked: page.panel.navigate(9) }
+    }
+    Note {
+      text: page.favorites?page.t("ИЗБРАННОЕ   ·   ПКМ по звезде меняет порядок","FAVORITES   ·   Right-click a star to reorder"):
+        page.t("Нажмите звезду рядом с настройкой, чтобы закрепить её здесь.","Star a setting to pin it here.")
+    }
+    Repeater {
+      model: page.overview && page.favorites ? C.rows(page.favorites.split(",")):[]
+      Local.Setting { required property var modelData; spec: modelData; panel: page.panel }
+    }
+    Note { text: page.t("БЫСТРЫЕ НАСТРОЙКИ","QUICK SETTINGS"); font.bold: true }
+  }
+  Local.Press {
+    visible: page.searching && /вернуть|как было|сброс|откат|restore|reset|undo/i.test(query.text)
+    text: page.t("Открыть историю и восстановление","History and recovery")
+    onClicked: page.panel.navigate(13)
+  }
+  Local.Press {
+    visible: page.panel.modifiedOnly
+    text: page.t("Сравнить с: ","Compare with: ")+(page.panel.comparison||"Original")+"  󰅀"
+    onClicked: {
+      const list=Object.keys(page.store.data.presets)
+      page.panel.pick(text,["Original"].concat(list),list.indexOf(page.panel.comparison)+1,i=>page.panel.comparison=list[i-1]||"")
+    }
+  }
   Repeater {
     id: fields
-    model: page.searching ? (query.text.trim() ? [].concat(...C.sections).filter(s=>s.slice(0,3).join(" ").toLowerCase().includes(query.text.trim().toLowerCase())) : []) : C.sections[page.tab] || []
+    model: page.searching ? (query.text.trim() ? C.search(query.text) : []) :
+      page.panel.modifiedOnly ? C.fields : page.overview ? C.rows(page.quick.filter(k=>!page.favorites.split(",").includes(k))) : C.sections[page.tab] || []
     Local.Setting {
       required property var modelData
       panel: page.panel; spec: modelData
-      visible: page.searching || C.visible(option,page.panel.opts)
+      visible: page.panel.modifiedOnly ? changed : page.searching || page.overview || C.visible(option,page.panel.opts)
     }
   }
+  Note { visible: page.panel.modifiedOnly && !page.panel.changed.length; text: page.t("Совпадает с образцом","Matches reference") }
   Note { visible: page.searching && query.text && !fields.count; text: page.t("Ничего не найдено","No matches") }
   Local.Press {
-    visible: page.tab===2
+    visible: page.tab===14
     text: page.t("+  Правило приложения","+  App rule")
     onClicked: {
       const apps=page.panel.host.applications()
@@ -67,7 +115,7 @@ Column {
     return !!existing || store.entry("rules",id,{policy:"normal",icon:""})
   }
   Repeater {
-    model: page.tab===2 ? Object.keys(page.store.data.rules) : []
+    model: page.tab===14 ? Object.keys(page.store.data.rules) : []
     Flow {
       required property string modelData
       readonly property var rule: page.store.data.rules[modelData] || {}
@@ -83,12 +131,12 @@ Column {
       Local.Press {
         text: parent.rule.icon || page.t("Системная иконка","System icon")
         width: Math.min(implicitWidth,parent.width*0.55)
-        onClicked: page.panel.prompt(page.t("Имя иконки темы · пусто для сброса","Theme icon name · clear to reset"),parent.rule.icon,
-          icon=>page.store.entry("rules",parent.modelData,{policy:parent.rule.policy,icon}))
+        onClicked: page.panel.iconsPrompt(parent.rule.icon,icon=>page.store.entry("rules",parent.modelData,Object.assign({},parent.rule,{icon})))
       }
       Local.Press { text: "󰆴"; onClicked: page.store.entry("rules",parent.modelData,null) }
     }
   }
+  Local.Press { visible: page.tab===2; text: page.t("Правила и библиотека иконок  →","App rules and icon library  →"); onClicked: page.panel.navigate(14) }
   Local.Press { visible: page.tab===5; text: page.t("󰐊  Проверить анимацию","󰐊  Replay transition"); onClicked: page.panel.preview.play() }
   Column {
     visible: page.tab===10
@@ -97,6 +145,10 @@ Column {
     Note { text: page.t("При открытии настроек — не чаще раза в сутки. Настройки и данные окон не отправляются.","At most once daily on open. No settings or window data are sent.") }
     Note { text: page.t("Ctrl + F    Поиск\nCtrl + Z    Отменить\nCtrl + Shift + Z    Повторить\nCtrl + 1…9    Разделы\nEsc    Закрыть","Ctrl + F    Search\nCtrl + Z    Undo\nCtrl + Shift + Z    Redo\nCtrl + 1…9    Sections\nEsc    Close") }
     Note { text: page.panel.host.configPath; wrapMode: Text.WrapAnywhere }
+    Loader {
+      width: parent.width; active: page.tab===10
+      sourceComponent: Local.Diagnostics { panel: page.panel }
+    }
     Local.Press { text: "GitHub  ↗"; onClicked: Qt.openUrlExternally(page.panel.updates.repo) }
     Local.Press {
       text: page.t("Сбросить всё","Reset all")

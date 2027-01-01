@@ -7,8 +7,9 @@ import "../Options.js" as O
 Rectangle {
   id: sample
   required property var panel
-  readonly property var opts: !panel.opts ? O.defaults() : panel.trial ? Object.assign({},panel.opts,{style:panel.trial}) : panel.opts
-  readonly property var config: panel.prefs.data
+  readonly property var opts: !panel.opts ? O.defaults() : panel.reviewing ? O.resolve(panel.host.settings,panel.reviewing,"") :
+    panel.trial ? Object.assign({},panel.opts,{style:panel.trial}) : panel.opts
+  readonly property var config: panel.reviewing || panel.prefs.data
   property int scenario: 0
   property int selected: 2
   readonly property var scenarios: panel.t(
@@ -100,6 +101,19 @@ Rectangle {
         const hit=grid.childAt(p.x,p.y)
         if (hit?.workspaceId) sample.selected=hit.workspaceId
       }
+    }
+    Rectangle {
+      readonly property var target: delegates.itemAt(sample.ids.indexOf(sample.selected))
+      readonly property string key: sample.panel.highlight
+      visible: !!target && !sample.vertical && grid.scale===1 && ["height","gap","iconGap","padding","iconSize","fontSize","radius","border"].includes(key)
+      x: grid.x+(target?.x||0)+(key==="gap"?(target?.width||0):key==="iconSize"||key==="iconGap"?sample.numberSize-Style.space(sample.opts.padding)+(key==="iconGap"?sample.extent:0):0)
+      y: grid.y+(sample.barSize-height)/2
+      width: key==="gap"?Math.max(2,grid.spacing):key==="iconGap"?Math.max(2,Style.space(sample.opts.iconGap)):
+        key==="padding"?Math.max(2,Style.space(sample.opts.padding)):key==="iconSize"?sample.extent:key==="fontSize"?sample.numberSize:target?.width||0
+      height: key==="iconSize"?width:sample.barSize-2*sample.inset
+      radius: key==="radius"?height*sample.opts.radius/200:2
+      color: Util.alpha(sample.panel.accent,0.22)
+      border.color: sample.panel.ink
     }
     Rectangle {
       visible: sample.scenario === 6
