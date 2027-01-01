@@ -4,9 +4,10 @@ const tabs = [
   ["󰀻","Иконки","Icons"],["󰖲","Карточки окон","Window cards"],
   ["󰍽","Управление","Controls"],["󰓅","Анимации","Motion"],["󰍺","Мониторы","Monitors"],
   ["󰆓","Мои пресеты","My presets"],["󰍉","Поиск","Search"],["󰚑","Что нового","What's new"],["󰋽","О плагине","About"],
-  ["󰋜","Обзор","Overview"],["󰋖","Справка","Help"],["󰋚","История","History"],["󰒓","Приложения","Applications"]
+  ["󰋜","Обзор","Overview"],["󰋖","Справка","Help"],["󰋚","История","History"],["󰒓","Приложения","Applications"],
+  ["󰐊","Сценарии","Workflows"],["󰚫","Автоматика","Automation"]
 ]
-const navigation=[11,8,0,1,2,3,4,5,6,14,7,13,12,9,10]
+const navigation=[11,8,0,1,2,3,4,5,6,14,7,15,16,13,12,9,10]
 const sections = [
  [
   ["style","Стиль","Style","Классика|Минимал|Мягкий|Контур|Компактный|Единый|Номера|Иконки","Classic|Minimal|Soft|Outline|Compact|Connected|Numbers|Icons"],
@@ -99,6 +100,45 @@ function search(q) {
 }
 function rows(keys) { return keys.map(k=>fields.find(s=>s[0]===k)).filter(Boolean) }
 const help={
+  fontSize:["Размер цифр не влияет на иконки. Оставьте больше места для 10.","Digits scale separately. Allow room for 10."],
+  radius:["0% — прямые углы, 100% — полукруглые края.","0% gives square corners, 100% rounded ends."],
+  border:["Контурный стиль сохраняет рамку минимум в один пиксель.","Outline style keeps at least one pixel."],
+  opacity:["Меняет только заливку. Номера и иконки остаются видны.","Only changes the fill. Numbers and icons stay visible."],
+  hoverScale:["100% отключает увеличение под указателем.","100% disables zoom under the pointer."],
+  count:["Первые номера остаются на панели даже без окон.","Keep the first slots visible even when empty."],
+  empty:["Скрытие пустых столов не затрагивает активный и закреплённые приложения.","Hiding empty slots keeps the active workspace and pins."],
+  ten:["Меняется только подпись. Super + 0 открывает десятый стол.","Only changes the label. Super + 0 selects workspace ten."],
+  numbers:["Если значки не помещаются, номер останется виден.","Numbers remain visible when icons do not fit."],
+  icons:["Ограничьте значки активным столом или уберите их совсем.","Limit icons to the active workspace or hide them."],
+  sort:["Ручной порядок задаётся ниже. Приоритет приложения влияет на переполнение.","Set manual ordering below. App priority decides which icons fit."],
+  enterDelay:["Увеличьте, если карточки появляются при случайном движении мышью.","Increase to avoid opening cards while crossing the bar."],
+  leaveDelay:["Время, чтобы перевести указатель с панели на карточку.","Time to move the pointer from the bar into the card."],
+  cardStyle:["Карта строится по координатам окон. В сетке ПКМ переносит окно.","Map uses window bounds. Right-click a grid cell to move it."],
+  cardWidth:["Широкая карточка вмещает длинные заголовки.","Wider cards fit longer titles."],
+  cardRows:["Лишние строки можно прокрутить или найти по значку лупы.","Scroll extra rows or use the magnifier to search."],
+  cardIcon:["Размер в карточке не меняет значки на панели.","Card icon size is independent of the bar."],
+  showNumber:["Номер стола в заголовке карточки.","Show the workspace number in the card header."],
+  showMap:["Нажмите на область схемы для перехода к окну. Захват экрана не требуется.","Click a region to focus. No screen capture is required."],
+  showTools:["Открывает действия со столом, как и Alt + ПКМ.","Open workspace actions, also available via Alt + right-click."],
+  showHints:["Краткая памятка о кнопках мыши в карточке.","Show a mouse gesture reminder in the card."],
+  groupMenu:["Объединяет строки одной программы. В сетке — одна ячейка на окно.","Share one icon across rows. Grid uses one cell per window."],
+  showLayout:["Показывает режим стола под указателем, даже если он не активен.","Show the hovered workspace’s layout, even when inactive."],
+  showCount:["Число окон стола и размер групп в карточке.","Show workspace and group counts in the card."],
+  highlight:["Выделяет строку окна, в которое направлен ввод.","Highlights the window that receives input."],
+  privacy:["Выборочная защита скрывает приложения с отметкой «Приватное». Полная отключает карточки.","Selective masks apps marked Private. Full disables cards."],
+  numberClick:["Действие по номеру неактивного стола. Клавиши Omarchy остаются доступны.","Action for an inactive number. Omarchy shortcuts remain available."],
+  activeClick:["Выберите «Ничего», чтобы случайный щелчок не менял режим.","Choose Nothing to avoid changing the layout by accident."],
+  iconClick:["Перебор переключает окна группы. Фокус оставляет уже выбранное окно.","Cycle steps through a group. Focus keeps the selected window."],
+  rightClick:["Назначает короткое нажатие. Перетаскивание и Shift + ПКМ работают отдельно.","Assigns a short click. Dragging and Shift + right-click remain separate."],
+  middleMove:["Нажмите колёсико на номере, чтобы отправить активное окно на этот стол.","Middle-click a number to send the active window there."],
+  dragWindows:["Перетащите иконку ПКМ на другой номер. Отпустите вне панели для отмены.","Right-drag an icon to a number. Release outside to cancel."],
+  dragPreview:["Показывает значок под указателем во время переноса.","Show the icon under the pointer during moves."],
+  scroll:["Переход между видимыми столами без зацикливания.","Switch visible workspaces without wrapping."],
+  shiftWheel:["Удерживайте Shift при прокрутке для перебора окон текущего стола.","Hold Shift while scrolling to cycle windows."],
+  invert:["Меняет направление обоих вариантов прокрутки.","Reverse both scroll gestures."],
+  sensitivity:["100% — стандартный шаг. Уменьшите, если тачпад пропускает столы.","100% is the normal step. Reduce if a swipe skips slots."],
+  hints:["Подробный режим добавляет исходное значение, сравнение и ключ настройки.","Detailed hints add the default, comparison and setting key."],
+  rememberPage:["Если выключить, настройки всегда откроются на странице «Обзор».","When off, settings always open on Overview."],
   style:["Меняет форму и содержимое капсул. Наведите на вариант, чтобы примерить его.","Changes capsule shape and content. Hover over a style to preview it."],
   height:["Чем выше капсула, тем больше места для иконки. Предел — высота панели.","A taller capsule fits larger icons up to bar height."],
   iconSize:["Высота капсулы ограничивает размер. Нажмите число для точного ввода.","Capsule height limits the actual size. Click the number for precise input."],

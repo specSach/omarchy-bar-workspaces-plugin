@@ -18,7 +18,7 @@ Item {
   readonly property var workspace: host.workspaceById(modelData)
   readonly property var apps: workspace ? Apps.group(workspace.toplevels.values, key => host.entryFor(key)) : []
   readonly property var tileApps: opts.icons === "none" || opts.style === "numbers" || opts.privacy==="full" || (opts.icons === "active" && !shown)
-    ? [] : Apps.tiles(apps,opts,host.config,opts.activeFirst && shown ? host.currentWindow() : null,opts.sort==="opened"?host.opening:[])
+    ? [] : Apps.tiles(apps,opts,host.config,opts.activeFirst && shown ? host.currentWindow() : null,opts.sort==="opened"?host.opening:[]).concat(host.pinsFor(modelData,apps))
   readonly property int appCount: apps.length
   readonly property int capacity: host.capacities[host.ids.indexOf(modelData)] || 0
   readonly property int limit: host.maxIcons
@@ -54,7 +54,11 @@ Item {
   property bool ready: false
   function sync() {
     // A delegate may be detached between a client event and this callLater.
-    if (capsule && capsule.parent && tiles && tileApps) Apps.syncTiles(tiles, tileApps, capacity, limit, opts.overflow,opts.sort!=="stable")
+    if (capsule && capsule.parent && tiles && tileApps) {
+      const real=tileApps.filter(a=>!a.launch)
+      const visible=real.length>=Math.min(capacity,limit) ? real : tileApps.slice(0,Math.min(limit,capacity))
+      Apps.syncTiles(tiles,visible,capacity,limit,opts.overflow,opts.sort!=="stable")
+    }
   }
   function collect() {
     if (!tiles || !icons) return
@@ -79,7 +83,7 @@ Item {
     for (let i = 0; i < icons.count; i++) {
       const tile = icons.itemAt(i)
       if (!tile || !tile.app || tile.progress <= 0.5 || !tile.hitArea.contains(tile.hitArea.mapFromItem(item, x, y))) continue
-      return tile.app
+      return tile.app.launch?null:tile.app
     }
     return null
   }
@@ -223,7 +227,8 @@ Item {
           labelVisible: false
           onPressed: mouseButton => {
             if (mouseButton !== Qt.LeftButton) return
-            if (tile.badge || opts.iconClick === "menu") host.showMenu(capsule)
+            if (tile.app?.launch) host.launchHere(tile.app.launch,capsule.modelData)
+            else if (tile.badge || opts.iconClick === "menu") host.showMenu(capsule)
             else if (tile.app && opts.iconClick !== "none") host.activate(Apps.nextWindow(tile.app.windows, host.currentWindow(), opts.iconClick === "cycle" ? 1 : 0))
           }
         }
@@ -237,7 +242,7 @@ Item {
                        host.y + capsule.y + strip.y + tile.y)
           width: host.iconSize
           height: width
-          opacity: tile.entered && !tile.leaving ? 1 : 0
+          opacity: tile.entered && !tile.leaving ? tile.app?.launch ? 0.53 : 1 : 0
           Behavior on opacity {
             enabled: capsule.ready
             NumberAnimation { duration: tile.leaving ? host.duration(100,"hideMs") : host.duration(160,"showMs"); easing.type: Easing.OutCubic }

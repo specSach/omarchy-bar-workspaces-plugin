@@ -13,7 +13,7 @@ Rectangle {
   property color accent: Commons.Color.accent
   readonly property bool hovered: hit.containsMouse
   function tip(open) {
-    if (!hint || (hint===text && !label.truncated && text.length>3)) return
+    if (!hint || (hint===text && !label.truncated)) return
     let item=parent
     while (item && !item.hintController) item=item.parent
     if (!item) return
@@ -21,7 +21,18 @@ Rectangle {
     else item.hintController.hide(button)
   }
   onHoveredChanged: tip(hovered)
-  onActiveFocusChanged: tip(activeFocus)
+  onActiveFocusChanged: {
+    if (activeFocus) {
+      let item=parent
+      while (item && !(item instanceof Flickable)) item=item.parent
+      if (item) {
+        const top=mapToItem(item.contentItem,0,0).y
+        if (top<item.contentY) item.contentY=top
+        else if (top+height>item.contentY+item.height) item.contentY=top+height-item.height
+      }
+    }
+    tip(activeFocus)
+  }
   signal clicked()
   signal reset()
   implicitHeight: Style.space(32)

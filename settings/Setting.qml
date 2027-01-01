@@ -48,17 +48,22 @@ Item {
   }
   function explain() {
     const entry=C.help[option]
-    const info=entry?panel.t(entry[0],entry[1]):choices?panel.t(spec[3],spec[4]).split("|").join(" · "):
+    const info=entry?panel.t(entry[0],entry[1]):option.endsWith("Ms")?panel.t("Длительность перехода. 0 мс — мгновенно. Проверьте через Ctrl + P.","Transition duration. 0 ms is instant. Press Ctrl + P to replay."):choices?panel.t(spec[3],spec[4]).split("|").join(" · "):
       limits?panel.t("Диапазон: ","Range: ")+limits[1]+"–"+limits[2]+unit:
       O.paints.includes(option)?panel.t("Выберите оттенок или верните цвет темы.","Choose a tint or restore the theme color."):
       panel.t("Сейчас: ","Current: ")+formatted(value)
-    const extra=panel.t("По умолчанию: ","Default: ")+formatted(O.defaults()[option])+"\n"+
+    const extra=(limits?limits[1]+"–"+limits[2]+unit+" · ":"")+panel.t("По умолчанию: ","Default: ")+formatted(O.defaults()[option])+"\n"+
       (changed?panel.t("Для сравнения: ","Reference: ")+formatted(panel.reference[option])+"\n":"")+
       panel.t("ПКМ — сброс · ","Right-click resets · ")+option
     panel.tips.show(row,title,info,extra,option)
   }
   HoverHandler { id: hover; onHoveredChanged: if (hovered) row.explain(); else row.panel.tips.hide(row) }
-  onActiveFocusChanged: if (activeFocus) explain()
+  function focused(item) {
+    if (item.activeFocus) {
+      panel.reveal(row)
+      explain()
+    } else panel.tips.hide(row)
+  }
   onValueChanged: if (panel?.tips && !panel.prefs.start) panel.tips.hide(row)
   Caption {
     visible: row.header>0; height: row.header; width: parent.width
@@ -124,6 +129,7 @@ Item {
     id: binary
     Item {
       activeFocusOnTab: true
+      onActiveFocusChanged: row.focused(this)
       Accessible.role: Accessible.CheckBox
       Accessible.name: row.title
       Accessible.checked: row.value
@@ -161,6 +167,7 @@ Item {
         trackColor: Util.alpha(row.panel.ink,0.18)
         Accessible.name: row.title
         Accessible.role: Accessible.Slider
+        onActiveFocusChanged: row.focused(this)
         onDraggingChanged: if (dragging) { row.panel.tips.hide(); row.panel.highlight=row.option; row.panel.prefs.begin() }
           else { row.panel.highlight=""; row.panel.prefs.finish() }
         onMoved: n => row.set(Math.round(n))

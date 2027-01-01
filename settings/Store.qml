@@ -2,7 +2,8 @@ import QtQuick
 import Quickshell.Io
 import "../Options.js" as Options
 
-Item {
+// A QtObject avoids colliding with Item.data, its default list of children.
+QtObject {
   id: store
   required property var host
   required property var archive
@@ -102,9 +103,8 @@ Item {
     data = host.config
     error = ""; dirty = false; undo = []; redo = []
   }
-  Timer { id: delay; interval: 220; onTriggered: if (!store.start) store.flush() }
-  FileView {
-    id: writer
+  readonly property Timer delay: Timer { interval: 220; onTriggered: if (!store.start) store.flush() }
+  readonly property FileView writer: FileView {
     path: store.host.configPath
     atomicWrites: true
     blockAllReads: true
@@ -123,15 +123,23 @@ Item {
     if (!Options.name(name) || (data.presets[name] && name !== oldName && values)) return false
     const presets = Object.assign({},data.presets)
     const screens = Object.assign({},data.screens)
+    const automatic=Object.assign({},data.automatic)
+    const flows=Object.assign({},data.flows)
     if (oldName) {
       delete presets[oldName]
       for (const id in screens) if (screens[id] === oldName) {
         if (values) screens[id] = name
         else delete screens[id]
       }
+      for (const key in automatic) if (automatic[key]===oldName) {
+        if (values) automatic[key]=name
+        else delete automatic[key]
+      }
+      for (const key in flows) if (flows[key].profile===oldName)
+        flows[key]=Object.assign({},flows[key],{profile:values?name:""})
     }
     if (values) presets[name] = values
-    return apply(Object.assign({},data,{screens,presets}))
+    return apply(Object.assign({},data,{screens,presets,automatic,flows}))
   }
   function entry(group,id,value) {
     if (!Options.name(id)) return false
@@ -160,8 +168,7 @@ Item {
     notice = "invalid"
     return null
   }
-  FileView {
-    id: transfer
+  readonly property FileView transfer: FileView {
     path: store.host.configPath.replace(/\.json$/, ".preset.json")
     atomicWrites: true
     blockAllReads: true

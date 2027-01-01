@@ -12,6 +12,9 @@ Rectangle {
     panel.trial ? Object.assign({},panel.opts,{style:panel.trial}) : panel.opts
   readonly property var config: panel.reviewing || panel.prefs.data
   property int scenario: 0
+  property int movedTo: 1
+  property int windowIndex: 0
+  onScenarioChanged: { movedTo=1; windowIndex=0 }
   property int selected: 2
   readonly property var scenarios: panel.t(
     ["Обычный","Много окон","Группы","Пустые столы","Перенос","Срочное окно","Карточка","Вертикально"],
@@ -57,6 +60,10 @@ Rectangle {
     if (scenario===1 && id===2) list = [0,1,2,3,4,5,6,7,8]
     if (scenario===2 && id===2) list = [0,0,0,1,1]
     if (scenario===3) list = []
+    if (scenario===4 && movedTo!==1) {
+      if (id===1) list=[]
+      if (id===movedTo) list=list.concat([6])
+    }
     return {toplevels:{values:list.map((n,i)=>({wayland:{appId:names[n]},address:String(100+id*10+i),urgent:scenario===5 && id===1}))}}
   }
   function activeWorkspaceId() { return selected }
@@ -64,10 +71,15 @@ Rectangle {
   function currentWindow() { return null }
   function iconFor(app) { return panel.host.iconFor(app) }
   function slotOf(id) { return id }
+  function pinsFor(id,apps) { return [] }
   function blockOf(id) { return 0 }
   function snap(value,origin) { return panel.host.snap(value,origin) }
   function duration(ms,key) { return Style.duration(O.duration(opts,ms,key)) }
-  function play() { selected = selected===2 ? 3 : 2 }
+  function play() {
+    if (scenario===4) movedTo=movedTo===1?2:1
+    else if (scenario===2) windowIndex=(windowIndex+1)%3
+    else selected = selected===2 ? 3 : 2
+  }
   radius: Style.space(11)
   color: Util.alpha(panel.ink,0.048)
   implicitHeight: Style.space(vertical ? 222 : scenario===6 ? 176 : 116)
@@ -98,10 +110,22 @@ Rectangle {
     }
     MouseArea {
       anchors.fill: parent
-      onClicked: m => {
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      property int origin: 0
+      function at(m) {
         const p=grid.mapFromItem(this,m.x,m.y)
-        const hit=grid.childAt(p.x,p.y)
-        if (hit?.workspaceId) sample.selected=hit.workspaceId
+        return grid.childAt(p.x,p.y)?.workspaceId||0
+      }
+      onPressed: m=>origin=at(m)
+      onReleased: m=>{
+        const dest=at(m)
+        if (sample.scenario===4 && m.button===Qt.RightButton && origin===sample.movedTo && dest) sample.movedTo=dest
+      }
+      onClicked: m => {
+        if (m.button!==Qt.LeftButton) return
+        const id=at(m)
+        if (sample.scenario===2 && id===2) sample.play()
+        if (id) sample.selected=id
       }
     }
     Rectangle {

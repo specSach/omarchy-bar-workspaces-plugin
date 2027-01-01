@@ -9,15 +9,21 @@ Rectangle {
   required property var panel
   property var request: ({})
   property bool invalid: false
+  property int limit: 60
+  readonly property var matches: (request.labels||[]).map((text,key)=>({text,key})).filter(o=>
+    !search.visible || o.text.toLowerCase().includes(search.text.trim().toLowerCase()))
   visible: !!request.action
   color: Util.alpha(panel.paper,request.key==="style"?0.25:0.78)
   radius: Style.space(16)
   function open(data) {
     invalid=false
+    limit=60
     request=data
     field.text=data.value || ""
+    search.text=""
     view.contentY=0
     if (field.visible) { field.editor.forceActiveFocus(); field.editor.selectAll() }
+    else if (search.visible) search.editor.forceActiveFocus()
     else dialog.forceActiveFocus()
   }
   function cancel() {
@@ -50,12 +56,20 @@ Rectangle {
           text: dialog.request.title || ""; font.bold: true; width: parent.width
           wrapMode: Text.Wrap; bottomPadding: Style.space(8)
         }
+        Local.Input {
+          id: search
+          visible: (dialog.request.labels?.length||0)>12
+          width: parent.width
+          placeholder: dialog.panel.t("Фильтр","Filter")
+          editor.onTextChanged: { dialog.limit=60; view.contentY=0 }
+          onAccepted: if (dialog.matches.length===1) dialog.submit(dialog.matches[0].key)
+        }
         Repeater {
-          model: dialog.request.labels || []
+          model: dialog.matches.slice(0,dialog.limit)
           Local.Press {
-            required property int index
-            required property string modelData
-            text: modelData; alignLeft: true; selected: index===dialog.request.selected
+            required property var modelData
+            readonly property int index: modelData.key
+            text: modelData.text; alignLeft: true; selected: index===dialog.request.selected
             width: parent.width; height: Style.space(36)
             onClicked: dialog.submit(index)
             onHoveredChanged: if (dialog.request.key==="style") dialog.panel.trial=hovered?O.enums.style[index]:""
@@ -65,7 +79,7 @@ Rectangle {
               property string kind: O.enums.style[parent.index] || ""
               spacing: kind==="connected"?0:Style.space(3)
               Repeater {
-                model: 3
+                model: parent.visible?3:0
                 Rectangle {
                   required property int index
                   width: Style.space(parent.kind==="compact"?18:24); height: Style.space(18)
@@ -81,6 +95,16 @@ Rectangle {
               }
             }
           }
+        }
+        Local.Press {
+          visible: dialog.matches.length>dialog.limit
+          width: parent.width
+          text: dialog.panel.t("Показать ещё","Show more")+"   ·   "+(dialog.matches.length-dialog.limit)
+          onClicked: dialog.limit+=60
+        }
+        Local.Caption {
+          visible: search.visible && !dialog.matches.length
+          text: dialog.panel.t("Ничего не найдено","No matches")
         }
         Local.Input {
           id: field

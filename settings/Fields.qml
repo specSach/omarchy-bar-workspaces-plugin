@@ -34,14 +34,19 @@ Column {
     text: page.tips[page.tab] || ""
   }
   Note {
-    visible: !!page.store.data.screens[page.panel.host.monitorName]
-    text: page.t("Редактируется общий профиль. На этом мониторе назначен: ","Editing global defaults. This monitor uses: ")+(page.store.data.screens[page.panel.host.monitorName]||"")
+    visible: !!page.panel.host.overrideName
+    text: page.t("Общие настройки. На экране действует: ","Global settings. This display uses: ")+page.panel.host.overrideName
   }
   Local.Input {
     id: query
     visible: page.searching
     width: parent.width
     placeholder: page.t("Название или ключ · например, iconSize","Name or key · e.g. iconSize")
+  }
+  Local.Press {
+    visible: !!page.panel.host.temporaryProfile
+    text: page.t("Отключить временный профиль","Clear temporary profile")
+    onClicked: page.panel.host.temporary("",null)
   }
   Note {
     visible: page.searching && !query.text
@@ -60,6 +65,7 @@ Column {
     Flow {
       width: parent.width; spacing: Style.space(6)
       Local.Press { text: page.t("󰍉  Найти окно","󰍉  Find window"); onClicked: page.panel.launchTool("search") }
+      Local.Press { text: page.t("Действия","Actions"); onClicked: page.panel.launchTool("actions") }
       Local.Press { text: page.t("󰆓  Профили","󰆓  Profiles"); onClicked: page.panel.navigate(7) }
       Local.Press { text: page.t("󰋚  Восстановить","󰋚  Restore"); onClicked: page.panel.navigate(13) }
       Local.Press { visible: page.panel.updates.available; text: "↑ "+page.panel.updates.latest; onClicked: page.panel.navigate(9) }
@@ -103,7 +109,7 @@ Column {
     active: !page.panel.modifiedOnly && (page.tab===3 || (page.tab===2 && page.panel.opts.sort==="manual"))
     sourceComponent: Local.Order { panel: page.panel; cards: page.tab===3 }
   }
-  Note { visible: page.searching && query.text && !fields.count; text: page.t("Ничего не найдено","No matches") }
+  Note { visible: page.searching && query.text && !fields.count && !/вернуть|как было|сброс|откат|restore|reset|undo/i.test(query.text); text: page.t("Ничего не найдено","No matches") }
   Local.Press {
     visible: page.tab===14
     text: page.t("+  Правило приложения","+  App rule")
@@ -115,6 +121,19 @@ Column {
       })
     }
   }
+  Note {
+    visible: page.tab===14
+    text: page.t("Размещение действует только для новых окон. Закрепление показывает значок на выбранном столе даже после закрытия. Для исключения введите часть заголовка.","Placement affects new windows only. Pinning keeps an icon after closing. Exclude windows by a fragment of their title.")
+  }
+  Local.Press {
+    visible: page.tab===14
+    text: page.t("+  Закрепить из каталога","+  Pin from application list")
+    onClicked: page.panel.chooseApp(app=>page.panel.chooseTarget(d=>{
+      const key=page.panel.host.desktop(app.id)?.startupClass||app.id
+      return page.store.entry("rules",key,Object.assign({policy:"normal",icon:""},page.store.data.rules[key]||{},
+        {desktop:app.id,pinSlot:d.slot,pinScreen:d.screen}))
+    },false))
+  }
   function rule(id) {
     const existing=store.data.rules[id]
     return !!existing || store.entry("rules",id,{policy:"normal",icon:""})
@@ -122,6 +141,7 @@ Column {
   Repeater {
     model: page.tab===14 ? Object.keys(page.store.data.rules) : []
     Flow {
+      id: ruleRow
       required property string modelData
       readonly property var rule: page.store.data.rules[modelData] || {}
       readonly property var policies: ["normal","hide","pin"]
@@ -143,7 +163,33 @@ Column {
         width: Math.min(implicitWidth,parent.width*0.55)
         onClicked: page.panel.iconsPrompt(parent.rule.icon,icon=>page.store.entry("rules",parent.modelData,Object.assign({},parent.rule,{icon})))
       }
-      Local.Press { text: "󰆴"; onClicked: page.store.entry("rules",parent.modelData,null) }
+      function edit(v) { return page.store.entry("rules",modelData,Object.assign({},rule,v)) }
+      Local.Press {
+        text: parent.rule.slot?(parent.rule.screen||page.t("Текущий","Current"))+" → "+parent.rule.slot:page.t("Размещение","Placement")
+        onClicked: page.panel.chooseTarget(d=>ruleRow.edit({slot:d?.slot||0,screen:d?.screen||""}),true)
+      }
+      Local.Press {
+        visible: !!parent.rule.slot; selected: !!parent.rule.follow
+        text: page.t("Перейти за окном","Follow window")
+        onClicked: ruleRow.edit({follow:!ruleRow.rule.follow})
+      }
+      Local.Press {
+        visible: !!parent.rule.slot
+        text: parent.rule.except?page.t("Кроме: ","Except: ")+parent.rule.except:page.t("Исключение","Exception")
+        width: Math.min(implicitWidth,parent.width)
+        onClicked: page.panel.prompt(page.t("Часть заголовка · пусто для сброса","Title contains · clear to reset"),ruleRow.rule.except||"",v=>ruleRow.edit({except:v}))
+      }
+      Local.Press {
+        text: parent.rule.pinSlot?page.t("Закреплено · ","Pinned · ")+parent.rule.pinSlot:page.t("Закрепить","Pin")
+        onClicked: page.panel.chooseTarget(d=>{
+          if (!d) return ruleRow.edit({pinSlot:0})
+          const entry=page.panel.host.entryFor(ruleRow.modelData)
+          const save=id=>ruleRow.edit({desktop:id,pinSlot:d.slot,pinScreen:d.screen})
+          if (entry) return save(entry.id)
+          page.panel.chooseApp(a=>save(a.id))
+        },true)
+      }
+      Local.Press { text: "󰆴"; hint: page.t("Удалить правило","Delete rule"); onClicked: page.store.entry("rules",parent.modelData,null) }
     }
   }
   Local.Press { visible: page.tab===2; text: page.t("Правила и библиотека иконок  →","App rules and icon library  →"); onClicked: page.panel.navigate(14) }
@@ -162,7 +208,7 @@ Column {
     Local.Press { text: "GitHub  ↗"; onClicked: Qt.openUrlExternally(page.panel.updates.repo) }
     Local.Press {
       text: page.t("Сбросить всё","Reset all")
-      onClicked: page.panel.confirm(page.t("Удалить настройки, правила и свои пресеты?","Remove all settings, rules and saved presets?"),()=>page.panel.reset(true))
+      onClicked: page.panel.confirm(page.t("Удалить настройки, правила, сценарии, автоматику и свои пресеты?","Remove settings, rules, workflows, automation and saved presets?"),()=>page.panel.reset(true))
     }
   }
 }

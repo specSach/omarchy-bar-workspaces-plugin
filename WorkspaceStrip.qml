@@ -23,12 +23,63 @@ BarWidget {
   readonly property var baseOpts: Options.resolve(settings,config,monitorName)
   property string temporaryName: ""
   property var temporaryProfile: null
-  readonly property var opts: temporaryProfile ? Object.assign({},baseOpts,temporaryProfile) : baseOpts
+  readonly property string autoName: automation.item?.activeName||""
+  readonly property var opts: temporaryProfile ? Object.assign({},baseOpts,temporaryProfile) :
+    autoName && config.presets[autoName]?Object.assign({},baseOpts,Options.profile(config.presets[autoName])):baseOpts
+  readonly property string overrideName: temporaryName||autoName||config.screens[monitorName]||""
+  readonly property var appRules: Object.keys(config.rules)
+  readonly property var pinned: appRules.filter(k=>config.rules[k].pinSlot && (!config.rules[k].pinScreen || config.rules[k].pinScreen===monitorName))
+  readonly property bool routing: appRules.some(k=>config.rules[k].slot)
+  property bool runningTool: false
+  Loader {
+    id: automation
+    active: root.runningTool || (service.enabled && root.routing) || Object.keys(root.config.automatic).length>0
+    source: active?Qt.resolvedUrl("Automation.qml"):""
+    property var controller: root
+  }
+  readonly property bool leader: service.enabled
+  function logic() {
+    runningTool=true
+    if (!automation.item) runningTool=false
+    return automation.item
+  }
+  function launchHere(id,workspace) {
+    if (locked) return false
+    const peers=bar?.moduleWidgets?.(moduleName)||[]
+    const first=peers.find(b=>b?.leader)||root
+    return first.logic()?.launch(id,workspace)
+  }
+  function runFlow(name) { if (!locked && Options.name(name) && config.flows[name]) logic()?.run(name) }
+  function sessionPreset(name) {
+    if (locked) return
+    if (!name || name==="default") temporary("",null)
+    else if (Options.name(name) && config.presets[name]) temporary(name,config.presets[name])
+    else logic()?.builtin(name)
+  }
+  function pinsFor(id,apps) {
+    if (!pinned.length || blockOf(id)!==block) return []
+    const result=[]
+    for (const key of pinned) {
+      const rule=config.rules[key]
+      if (rule.pinSlot!==slotOf(id) || rule.policy==="hide" || Apps.masked(opts,config.rules,key) ||
+          apps.some(a=>a.id===key || a.key===rule.desktop)) continue
+      const entry=desktop(rule.desktop)
+      if (entry) result.push({key:"pin:"+key,id:key,icon:entry.icon||"",name:entry.name,windows:[],launch:entry.id})
+    }
+    return result
+  }
   readonly property var opening: opts.sort==="opened"?Hyprland.toplevels.values:[]
   function temporary(name,values) {
     temporaryName=name
     temporaryProfile=values?Options.profile(Object.assign(Options.defaults(),values)):null
     close()
+  }
+  onOptsChanged: if (opts && opts.privacy==="full" && menuRequested) close()
+  function privacyFor(win) {
+    const peers=bar?.moduleWidgets?.(moduleName)||[]
+    const screen=win.workspace?.monitor?.name || win.monitor?.name
+    const owner=peers.find(b=>b?.monitorName===screen)
+    return owner?.opts || opts
   }
   function refreshMap() { Hyprland.refreshToplevels() }
   function desktop(id) { return DesktopEntries.byId(id) }
@@ -49,20 +100,16 @@ BarWidget {
   function liveWindows() { return Hyprland.toplevels.values }
   function windowsAt(id) { return workspaceById(id)?.toplevels.values || [] }
   property var previousMoves: []
-  function movePlan(plan,undo,follow) {
+  function movePlan(plan,undo,follow,automatic=false) {
     if (locked) return 0
-    const destinations=new Set(screenTargets().map(d=>d.id))
-    const current=new Set(liveWindows())
     const reverse=[]
-    for (const step of plan) {
+    for (const step of Apps.moves(plan,liveWindows(),screenTargets())) {
       const w=step.win, addr=Apps.addressOf(w)
-      if (!addr || !current.has(w) || w.workspace?.id!==step.from || step.from===step.to ||
-          !destinations.has(step.to) || !destinations.has(step.from) || w.lastIpcObject?.pinned) continue
       reverse.push({win:w,from:step.to,to:step.from})
       dispatch('hl.dsp.window.move({ workspace = "'+step.to+'", follow = '+(follow?"true":"false")+', window = "'+addr+'" })')
     }
     if (undo) previousMoves=[]
-    else if (reverse.length && !follow) previousMoves=reverse
+    else if (reverse.length && !follow && !automatic) previousMoves=reverse
     return reverse.length
   }
   function setLayout(id,mode) {
@@ -88,6 +135,7 @@ BarWidget {
   function searchWindows(id) { tool("search",id) }
   function tool(mode,id,win) {
     if (locked || editing || (id && !ids.includes(id))) return
+    if (bar?.moduleWidgets?.(moduleName)?.some(b=>b?.editing)) return
     close()
     finder.setSource(Qt.resolvedUrl("settings/Finder.qml"),{host:root,workspaceId:id||0,mode,subject:win||currentWindow()})
   }
@@ -96,10 +144,18 @@ BarWidget {
   readonly property bool editing: !!editor.item || !!finder.item
   readonly property bool locked: !!bar?.sessionLocked
   onLockedChanged: if (locked) dismissSettings()
+  property string nextTool: ""
   function dismissSettings() {
     endSearch()
     if (editor.item && !editor.item.flush()) return
     editor.source = ""
+    const next=nextTool
+    nextTool=""
+    if (next && !locked && parsed) {
+      if (next.startsWith("workflow:")) runFlow(next.slice(9))
+      else if (next==="actions") tool(next,activeWorkspaceId())
+      else tool(next,0)
+    }
   }
   Loader { id: editor }
   function focusedBar() {
@@ -113,6 +169,8 @@ BarWidget {
     function search(): void { root.focusedBar().searchWindows(0) }
     function profiles(): void { root.focusedBar().tool("profiles",0) }
     function actions(): void { const b=root.focusedBar(); b.tool("actions",b.activeWorkspaceId()) }
+    function profile(name: string): void { root.focusedBar().sessionPreset(name) }
+    function workflow(name: string): void { root.focusedBar().runFlow(name) }
     function undoMove(): void { const b=root.focusedBar(); b.movePlan(b.previousMoves,true,false) }
     function close(): void { root.broadcast("dismissSettings") }
   }
@@ -199,7 +257,15 @@ BarWidget {
       }
     }
 
-    return Options.ids(opts,base,activeWorkspaceId(),own,guests)
+    const list=Options.ids(opts,base,activeWorkspaceId(),own,guests)
+    if (pinned.length && opts.privacy!=="full" && opts.icons!=="none" && opts.style!=="numbers") {
+      for (const key of pinned) {
+        const n=base+config.rules[key].pinSlot
+        if (!list.includes(n) && config.rules[key].policy!=="hide" && !Apps.masked(opts,config.rules,key)) list.push(n)
+      }
+      list.sort((a,b)=>Number(blockOf(a)!==block)-Number(blockOf(b)!==block)||a-b)
+    }
+    return list
   }
 
   function dispatch(expression) {

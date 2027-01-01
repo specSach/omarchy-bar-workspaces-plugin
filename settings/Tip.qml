@@ -41,6 +41,11 @@ Rectangle {
       tip.shown=true
     }
   }
+  Connections {
+    target: tip.sourceItem
+    function onEnabledChanged() { if (!tip.sourceItem?.enabled) tip.hide() }
+    function onVisibleChanged() { if (!tip.sourceItem?.visible) tip.hide() }
+  }
   onSourceItemChanged: if (!sourceItem) shown=false
   width: Math.min(parent.width-16,Style.space(info?304:232),Math.max(titleLabel.implicitWidth+28,info?Style.space(304):0))
   height: content.height+Style.space(20)

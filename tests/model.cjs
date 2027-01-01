@@ -6,12 +6,14 @@ function load(file,names) {
   return vm.runInNewContext(source + "\n;({" + names + "})")
 }
 const o = load("Options.js","resolve,parse,blank,defaults,validOptions,ids,duration")
-const m = load("WorkspaceModel.js","group,visibleApps,slots,menuRows")
-const catalog = load("settings/Catalog.js","sections,presets")
+const m = load("WorkspaceModel.js","group,visibleApps,slots,menuRows,layout,masked,titles,tiles,moves")
+const catalog = load("settings/Catalog.js","sections,presets,search")
 const keys = new Set(catalog.sections.flat().map(row=>row[0]))
 keys.add("language")
 assert.deepEqual([...keys].sort(),Object.keys(o.defaults()).sort())
 for (const [label,,,options] of catalog.presets) assert.ok(o.validOptions(options),label)
+assert.equal(catalog.search("маленькие иконки")[0][0],"iconSize")
+assert.equal(catalog.search("тормозит")[0][0],"motion")
 const cfg=o.blank()
 cfg.presets.undefined={maxIcons:1}
 cfg.screens["DP-2"]="undefined"
@@ -27,6 +29,33 @@ for (const bad of [{maxIcons:0},{dynamic:true},{accent:"red"},{motion:"3"},{hove
 assert.equal(o.parse(JSON.stringify({...cfg,screens:{a:"unknown"}})),null)
 assert.equal(o.parse(JSON.stringify({...cfg,rules:{app:{policy:"hide",icon:"http://x"}}})),null)
 assert.equal(o.parse("{"),null)
+const old = {schema:1,values:{style:"connected",autoCheck:false,display:"dynamic",spare:false},rules:{},presets:{},screens:{}}
+const migrated=o.parse(JSON.stringify(old))
+assert.equal(migrated.values.autoCheck,false)
+assert.equal(migrated.values.spare,false)
+assert.equal(migrated.parts.length,5)
+assert.equal(o.parse(JSON.stringify({...old,order:["app","app"]})),null)
+assert.equal(o.parse(JSON.stringify({...old,favorites:["missing"]})),null)
+assert.equal(o.parse(JSON.stringify({...old,automatic:{battery:"gone"}})),null)
+const job={id:"org.example.App",slot:2,screen:"DP-1"}
+const plan={...old,flows:{work:{profile:"",apps:[job]}}}
+assert.ok(o.parse(JSON.stringify(plan)))
+for (const item of [{...job,slot:0},{...job,id:"../tool"},{...job,slot:"10"},{...job,screen:"__proto__"}]) {
+  plan.flows.work.apps=[item]
+  assert.equal(o.parse(JSON.stringify(plan)),null)
+}
+assert.equal(o.parse(JSON.stringify({...old,rules:{sample:{policy:"normal",icon:"",slot:11}}})),null)
+const client={address:"01ff",workspace:{id:1}}
+const pendingMove={win:client,from:1,to:11}
+const screens=[{id:1},{id:11}]
+assert.equal(m.moves([pendingMove,pendingMove],[client],screens).length,1)
+assert.equal(m.moves([pendingMove],[{...client}],screens).length,0) // address reused
+assert.equal(m.moves([pendingMove],[client],[screens[0]]).length,0) // unplugged
+client.workspace.id=2
+assert.equal(m.moves([pendingMove],[client],screens).length,0) // manual move since confirmation
+client.workspace.id=1
+client.lastIpcObject={pinned:true}
+assert.equal(m.moves([pendingMove],[client],screens).length,0)
 const dynamic={...o.defaults(),display:"dynamic"}
 assert.deepEqual([...o.ids(dynamic,10,12,new Map([[14,true],[15,false]]),[3,1])],[11,12,14,1,3])
 const rows=[1,2,3].map(n=>({address:String(n),wayland:{appId:n===2?"other":"test"}}))
@@ -36,6 +65,21 @@ assert.equal(m.menuRows(apps)[0].appName,label)
 assert.equal(m.visibleApps(apps,{test:{policy:"hide"}},null,false).length,1)
 assert.equal(m.visibleApps(apps,{},rows[1],true)[0].id,"other")
 assert.equal(m.visibleApps(apps,{},null,false).length,3)
+const rules={test:{private:true}}
+assert.equal(m.masked({privacy:"selective"},rules,"test"),true)
+assert.equal(m.masked({privacy:"selective"},rules,"other"),false)
+assert.equal(m.titles({privacy:"apps"}),false)
+assert.equal(m.titles({privacy:"normal",privateTitles:true}),false)
+assert.equal(m.tiles(apps,{privacy:"full",group:true},{rules},null,[]).length,0)
+assert.equal(m.tiles(apps,{sort:"manual",group:true},{rules,order:["other"]},null,[])[0].id,"other")
+rows[0].lastIpcObject={at:[-1500,20],size:[800,600]}
+rows[1].lastIpcObject={at:[-700,20],size:[800,600]}
+rows[2].lastIpcObject={at:[0,0],size:[0,0]}
+const layout=m.layout(apps)
+assert.equal(layout.length,2)
+assert.equal(layout[0].width,0.5)
+assert.equal(layout[1].x,0.5)
+assert.ok(layout.every(b=>b.y===0 && b.height===1))
 for(const file of [...fs.readdirSync("."),...fs.readdirSync("settings").map(f=>"settings/"+f)]) {
   if(!file.endsWith(".qml"))continue
   for (const match of fs.readFileSync(file,"utf8").matchAll(/\bText\s*\{([^{}]*)/g))

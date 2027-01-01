@@ -19,10 +19,24 @@ Column {
     [1,"Настройте под себя","Make it yours","Кнопка со звездой закрепляет настройку в обзоре. ПКМ сбрасывает значение. Ctrl + Z отменяет изменение. Открыть эту справку снова — F1.","Star a setting to pin it. Right-click to reset. Ctrl + Z undoes changes. F1 reopens this guide."]
   ]
   function show(i) { panel.lesson=i; panel.preview.scenario=lessons[i][0]; panel.preview.selected=2 }
+  function value(spec,v) {
+    if (typeof v==="boolean") return v?panel.t("Вкл.","On"):panel.t("Выкл.","Off")
+    if (O.enums[spec[0]]) return panel.t(spec[3],spec[4]).split("|")[O.enums[spec[0]].indexOf(v)]
+    return v===""?panel.t("Авто","Auto"):v
+  }
   function compare(data) {
     const ref=O.resolve(panel.host.settings,data,"")
-    const changes=C.fields.filter(f=>ref[f[0]]!==panel.opts[f[0]]).map(f=>panel.t(f[1],f[2])+": "+panel.opts[f[0]]+" → "+ref[f[0]])
-    for (const k of Object.keys(data)) if (k!=="values" && JSON.stringify(data[k])!==JSON.stringify(panel.prefs.data[k])) changes.push(k)
+    const changes=C.fields.filter(f=>ref[f[0]]!==panel.opts[f[0]]).map(f=>
+      panel.t(f[1],f[2])+": "+value(f,panel.opts[f[0]])+" → "+value(f,ref[f[0]]))
+    if (ref.language!==panel.opts.language) changes.push(panel.t("Язык: ","Language: ")+ref.language.toUpperCase())
+    const labels={
+      presets:["Мои пресеты","My presets"],screens:["Мониторы","Monitors"],rules:["Правила приложений","Application rules"],
+      favorites:["Избранное","Favorites"],swatches:["Цвета","Swatches"],favoriteIcons:["Избранные иконки","Favorite icons"],
+      parts:["Порядок блоков карточки","Card section order"],order:["Порядок иконок","Icon order"],
+      automatic:["Автоматика","Automation"],flows:["Сценарии","Workflows"]
+    }
+    for (const k in labels) if (JSON.stringify(data[k])!==JSON.stringify(panel.prefs.data[k]))
+      changes.push(panel.t(labels[k][0],labels[k][1]))
     return changes.join("\n")||panel.t("Без изменений","No changes")
   }
   spacing: Style.space(10)
@@ -33,6 +47,11 @@ Column {
       text: (page.step+1)+" / 5    "+page.lessons[page.step][page.panel.ru?1:2]
     }
     Local.Caption { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.3; text: page.lessons[page.step][page.panel.ru?3:4] }
+    Local.Caption {
+      visible: page.step===1 || page.step===2
+      text: page.step===1?page.panel.t("Окно ","Window ")+(page.panel.preview.windowIndex+1)+" / 3":
+        page.panel.t("Значок Telegram на столе ","Telegram icon on workspace ")+page.panel.preview.movedTo
+    }
     Flow {
       width: parent.width; spacing: Style.space(6)
       Local.Press { text: page.panel.t("Назад","Back"); enabled: page.step>0; onClicked: page.show(page.step-1) }
@@ -63,7 +82,7 @@ Column {
       width: parent.width; spacing: Style.space(6)
       Local.Press {
         text: page.panel.t("Восстановить","Restore"); selected: true
-        onClicked: page.panel.confirm(page.panel.t("Восстановить все параметры и правила?","Restore all settings and rules?"),()=>{
+        onClicked: page.panel.confirm(page.panel.t("Восстановить настройки, правила, сценарии и автоматику?","Restore settings, rules, workflows and automation?"),()=>{
           if (page.panel.prefs.apply(page.panel.reviewing)) page.panel.reviewing=null
         })
       }

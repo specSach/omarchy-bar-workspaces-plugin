@@ -55,7 +55,34 @@ function profile(values) {
 }
 function blank() {
   return {schema:1,values:{},presets:{},screens:{},rules:{},favorites:[],swatches:[],favoriteIcons:[],
-    parts:["heading","map","windows","actions","hint"],order:[]}
+    parts:["heading","map","windows","actions","hint"],order:[],automatic:{},flows:{}}
+}
+function slot(n) { return Number.isInteger(n) && n>=1 && n<=10 }
+function launchable(id) { return name(id) && !/[\/\\]/.test(id) }
+function target(a) { return slot(a.slot) && (a.screen==="" || name(a.screen)) }
+function workflows(data) {
+  if (!object(data.automatic) || !object(data.flows) || Object.keys(data.flows).length>20 || Object.keys(data.automatic).length>32) return false
+  for (const k in data.automatic) {
+    const p=data.automatic[k]
+    if (!name(p) || !(p in data.presets) || !(["fullscreen","external","internal","battery","saver","ac"].includes(k) ||
+      (k.startsWith("app:") && name(k.slice(4))))) return false
+  }
+  for (const k in data.flows) {
+    const f=data.flows[k]
+    if (!name(k) || !object(f) || (f.profile!=="" && (!name(f.profile) || !(f.profile in data.presets))) ||
+        !Array.isArray(f.apps) || f.apps.length>24 || !f.apps.every(a=>object(a) && launchable(a.id) && target(a)) ||
+        new Set(f.apps.map(a=>a.id)).size!==f.apps.length) return false
+  }
+  return true
+}
+function route(v) {
+  return (!("slot" in v) || slot(v.slot) || v.slot===0) &&
+    (!("screen" in v) || v.screen==="" || name(v.screen)) &&
+    (!("follow" in v) || typeof v.follow==="boolean") &&
+    (!("pinSlot" in v) || v.pinSlot===0 || (slot(v.pinSlot) && launchable(v.desktop))) &&
+    (!("pinScreen" in v) || name(v.pinScreen)) &&
+    (!("desktop" in v) || launchable(v.desktop)) &&
+    (!("except" in v) || v.except==="" || name(v.except))
 }
 function unique(items,max,valid) {
   return Array.isArray(items) && items.length<=max && new Set(items).size===items.length && items.every(valid)
@@ -81,12 +108,12 @@ function parse(text) {
         if (!name(k)) return null
         if (group === "presets" && !validOptions(v)) return null
         if (group === "screens" && (!name(v) || !(v in data.presets))) return null
-        if (group === "rules" && (!object(v) || !["normal","hide","pin"].includes(v.policy) ||
+        if (group === "rules" && (!object(v) || !route(v) || !["normal","hide","pin"].includes(v.policy) ||
             ("private" in v && typeof v.private!=="boolean") ||
             typeof v.icon !== "string" || !/^[a-zA-Z0-9._+-]{0,128}$/.test(v.icon))) return null
       }
     }
-    return data
+    return workflows(data)?data:null
   } catch (_) { return null }
 }
 function resolve(settings,data,screen) {

@@ -41,9 +41,11 @@ Item {
       if (!id || id<0 || (workspaceId && id!==workspaceId) || w.wayland?.parent) continue
       if (output && !targets.some(d=>d.screen===output && d.id===id)) continue
       const app=w.wayland?.appId||w.lastIpcObject?.class||""
-      const hidden=Apps.masked(opts,host.config.rules,app)
+      const owner=host.privacyFor(w)
+      if (owner.privacy==="full") continue
+      const hidden=Apps.masked(opts,host.config.rules,app)||Apps.masked(owner,host.config.rules,app)
       const name=hidden?t("Окно","Window"):(app && host.entryFor(app)?.name)||app||"◇"
-      const title=!hidden && Apps.titles(opts)?String(w.title||"").replace(/\s+/g," ").slice(0,512):""
+      const title=!hidden && Apps.titles(opts) && Apps.titles(owner)?String(w.title||"").replace(/\s+/g," ").slice(0,512):""
       result.push(row(desk(id)+"    "+name+(title?"   ·   "+title:""),"focus",w))
     }
     return result

@@ -51,6 +51,20 @@ function addressOf(window) {
   return /^[a-f0-9]+$/i.test(address) ? "address:0x" + address : ""
 }
 
+// Recheck the live objects at dispatch time, including on undo. An address
+// alone can belong to a different window after the original client closed.
+function moves(plan,live,targets) {
+  const destinations=new Set(targets.map(d=>d.id))
+  const current=new Set(live)
+  return plan.filter(({win,from,to})=>{
+    if (!current.has(win) || !addressOf(win) || win.workspace?.id!==from ||
+        from===to || !destinations.has(to) || !destinations.has(from) ||
+        win.lastIpcObject?.pinned || win.wayland?.parent) return false
+    current.delete(win)
+    return true
+  })
+}
+
 // Keep delegates alive while they fade. Only plain strings are retained for
 // the outgoing tile; a closed Hyprland window must never be dereferenced.
 function syncTiles(model, apps, capacity, maxIcons, overflow = true, ordered=false) {

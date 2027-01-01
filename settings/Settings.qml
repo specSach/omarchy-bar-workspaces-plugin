@@ -64,11 +64,25 @@ Item {
   }
   function closePicker() { paletteEditor.source=""; frame.forceActiveFocus() }
   function scrollTop() { scroll.contentY=0 }
+  function reveal(item) {
+    const pos=item.mapToItem(scroll.contentItem,0,0).y
+    if (pos<scroll.contentY) scroll.contentY=pos
+    else if (pos+item.height>scroll.contentY+scroll.height) scroll.contentY=pos+item.height-scroll.height
+  }
   function launchTool(tool) {
-    if (store.saving) { store.flush(); return }
-    const target=host
-    target.dismissSettings()
-    if (tool==="search") target.searchWindows(0)
+    if (store.error) return
+    host.nextTool=tool
+    host.dismissSettings()
+  }
+  function chooseApp(action) {
+    const apps=host.installedApps()
+    pick(t("Выберите приложение","Choose application"),apps.map(a=>a.name+" · "+a.id),-1,i=>action(apps[i]))
+  }
+  function chooseTarget(action,disable) {
+    const list=host.screenTargets()
+    const labels=list.map(d=>d.screen+"   ·   "+t("Стол ","Workspace ")+d.slot)
+    if (disable) labels.unshift(t("Выключено","Off"))
+    pick(t("Куда поместить?","Choose destination"),labels,-1,i=>action(list[i-(disable?1:0)]||null))
   }
   property bool closing: false
   property string trial: ""
@@ -77,6 +91,11 @@ Item {
     closing = true
     if (timeline.lastPage!==page) { timeline.lastPage=page; timeline.persist() }
     store.flush()
+    if (store.error && host.nextTool) {
+      host.nextTool=""
+      closing=false
+      return false
+    }
     return !store.writing
   }
   function navigate(i) {
@@ -220,7 +239,7 @@ Item {
                       Rectangle { color: Util.alpha(panel.ink,0.1); width: parent.width-16; height: 1; anchors.centerIn: parent }
                     }
                     Local.Press {
-                      width: parent.width; height: Style.space(31)
+                      width: parent.width; height: Style.space(28)
                       selected: panel.page===parent.index; subtle: true; alignLeft: side.width>100
                       accent: panel.accent
                       hint: panel.t(parent.tab[1],parent.tab[2])
@@ -262,7 +281,7 @@ Item {
               Local.Caption {
                 height: parent.height; width: parent.width-reset.width-filter.width
                 font.pixelSize: Style.font.subtitle; font.bold: true
-                text: panel.t(C.tabs[panel.page][1],C.tabs[panel.page][2])
+                text: panel.modifiedOnly?panel.t("Изменённые","Changed settings"):panel.t(C.tabs[panel.page][1],C.tabs[panel.page][2])
               }
               Local.Press {
                 id: filter
@@ -302,7 +321,7 @@ Item {
                 id: body
                 width: parent.width-Style.space(12)
                 readonly property string file: panel.page===9?"News.qml":panel.page===6||panel.page===7?"Profiles.qml":
-                  panel.page===12 || panel.page===13 ? "Guide.qml": "Fields.qml"
+                  panel.page===12 || panel.page===13 ? "Guide.qml": panel.page>=15?"Workflows.qml":"Fields.qml"
                 onFileChanged: setSource(Qt.resolvedUrl(file),{panel})
                 Component.onCompleted: if (!item) setSource(Qt.resolvedUrl(file),{panel})
                 onLoaded: entrance.restart()
