@@ -1,5 +1,20 @@
 [
   {
+    "version": "3.3.0",
+    "ru": [
+      "Обзор собирает любимые настройки. F1 открывает примеры, Ctrl + F находит параметр по описанию, а история хранит до 20 точек восстановления.",
+      "Alt + ПКМ по столу открывает поиск, перенос и обмен окнами. Массовое действие можно проверить перед отправкой и отменить после.",
+      "Выберите список, сетку или карту окон без снимков экрана. В разделе «Приложения» можно скрыть отдельные программы при показе экрана.",
+      "Закрепляйте приложения, задавайте стол для новых окон и собирайте сценарии запуска. Автоматические профили и размещение по умолчанию выключены."
+    ],
+    "en": [
+      "Pin favorite settings to Overview. Press F1 for examples, Ctrl + F to search by description, or open History to recover up to 20 snapshots.",
+      "Alt + right-click a workspace to search, move or swap windows. Review bulk moves before sending and undo them afterwards.",
+      "Choose a list, grid or window map without screen capture. Mark individual apps as private when sharing your screen.",
+      "Pin launchers, route new windows and build workflows. Automatic profiles and placement are off by default."
+    ]
+  },
+  {
     "version": "3.0.0",
     "ru": ["Настройки открываются через Shift + ПКМ по номеру или из меню панели.", "Добавлены живой предпросмотр, восемь стилей и готовые сценарии. Сохраняйте профили для разных экранов.", "Теперь можно скрыть заголовки окон, менять действия мыши и выбирать иконки приложений.", "История изменений доступна без интернета. Новые версии проверяются при открытии настроек."],
     "en": ["Open settings with Shift + right-click on a number or from the bar menu.", "Explore a live preview, eight styles and built-in presets. Save profiles for different displays.", "Hide window titles, change mouse actions and choose application icons.", "Read release notes offline. New releases are checked when you open settings."]

@@ -1,5 +1,14 @@
 # История изменений · Release notes
 
+## 3.3.0
+
+- **Обзор и справка.** Избранные параметры, примеры на `F1`, поиск по смыслу, подсказки с пояснением зависимостей, сравнение профилей и до 20 точек восстановления. Добавлены палитра HSV/RGB/HEX и поиск системных иконок.
+- **Окна.** `Alt + ПКМ` открывает действия со столом. Поиск по всем мониторам, перенос и обмен с подтверждением, отмена переноса, выбор раскладки. Списки, сетка, карта по координатам окон и пять режимов приватности.
+- **Приложения.** Закреплённые значки запуска, размещение новых окон с исключениями, сценарии из открытых приложений и автоматический выбор профиля. Эти функции требуют настройки.
+- **Обновление с 3.0.0.** Конфигурация читается без преобразования файла. Перед откатом после редактирования в 3.3.0 верни также сохранённый JSON: предыдущая версия не знает новых параметров.
+
+**English:** Overview, favorites, a hands-on guide, contextual search, a color picker and up to 20 recovery points. Alt + right-click opens workspace actions with global search, guarded bulk moves, swaps and undo. Grid and map views, privacy levels, pinned apps, opt-in placement, workflows and automatic profiles are included. Existing 3.0.0 settings load directly. If you downgrade after editing, restore your earlier JSON as well.
+
 ## 3.0.0
 
 - **Настройки** — Shift + ПКМ по номеру. Предпросмотр, 8 стилей, свои цвета, размеры и анимации, поиск и отмена изменений.
