@@ -18,7 +18,7 @@ Item {
   readonly property bool favorite: panel.prefs.data.favorites.includes(option)
   readonly property bool changed: value!==panel.reference[option]
   readonly property var groupName: C.groups[option]
-  readonly property int header: groupName && panel.page!==8 && panel.page!==11 && !panel.modifiedOnly?Style.space(34):0
+  readonly property int header: groupName && !panel.simple && panel.page!==8 && panel.page!==11 && !panel.modifiedOnly?Style.space(34):0
   readonly property var dependency: {
     const o=panel.opts
     if (option==="appCount" && !o.group) return ["group",true,panel.t("Включить группировку","Enable grouping")]
@@ -35,7 +35,7 @@ Item {
   }
   readonly property bool blocked: !!dependency && !["iconSize","motion"].includes(option)
   readonly property string unit: spec[3] === undefined ? " px" : spec[3] === "ms" ? panel.t(" мс"," ms") : spec[3]
-  readonly property string title: panel.t(spec[1],spec[2])
+  readonly property string title: panel.simple && option==="cardStyle"?panel.t("Карточки окон","Window cards"):panel.t(spec[1],spec[2])
   objectName: option
   width: parent.width
   readonly property int line: Style.space(narrow ? 68 : 43)
@@ -73,7 +73,7 @@ Item {
   Rectangle {
     y: row.header; width: parent.width; height: row.line
     radius: Style.space(7)
-    color: Util.alpha(row.panel.ink,hover.hovered?0.055:0.022)
+    color: Util.alpha(row.panel.ink,hover.hovered?0.045:0)
   }
   function set(v) { panel.prefs.change(option,v) }
   function reset() { set(undefined) }
@@ -84,6 +84,7 @@ Item {
   }
   Press {
     id: star
+    visible: !row.panel.simple
     y: row.header+((row.narrow?Style.space(28):row.line)-height)/2
     width: Style.space(32); height: Style.space(28); subtle: true
     text: row.favorite ? "󰓎" : "󰓒"
@@ -93,7 +94,7 @@ Item {
     onReset: if (row.favorite) row.panel.pick(row.title,row.panel.t(["Выше","Ниже"],["Move up","Move down"]),-1,i=>row.panel.favorite(row.option,i?1:-1))
   }
   Caption {
-    x: star.width; y: row.header
+    x: row.panel.simple?Style.space(6):star.width; y: row.header
     width: (row.narrow?parent.width:controls.x)-x-Style.space(34)
     height: row.narrow ? Style.space(28) : row.line
     text: row.title
@@ -101,7 +102,7 @@ Item {
     maximumLineCount: 2
   }
   Press {
-    visible: row.changed || hover.hovered || activeFocus
+    visible: (!row.panel.simple && row.changed) || hover.hovered || activeFocus
     x: (row.narrow?row.width:controls.x)-width
     y: star.y; width: star.width; height: star.height
     text: row.changed?"󰑐":"󰋖"; ink: row.panel.accent; subtle: true
@@ -197,7 +198,15 @@ Item {
         width: parent.width
         readonly property var labels: row.panel.t(row.spec[3],row.spec[4]).split("|")
         text: labels[row.choices.indexOf(row.value)]+"   󰅀"
-        onClicked: row.panel.pick(row.title,labels,row.choices.indexOf(row.value),i=>row.set(row.choices[i]),row.option)
+        onClicked: {
+          const basic=row.panel.simple && row.option==="motion"
+          const list=basic?labels.slice(0,4):labels
+          if (basic) list.push(row.panel.t("Настроить подробно…","More motion settings…"))
+          row.panel.pick(row.title,list,row.choices.indexOf(row.value),i=>{
+            if (basic && i===4) row.panel.modeSection(5)
+            else row.set(row.choices[i])
+          },row.option)
+        }
         onReset: row.reset()
       }
     }

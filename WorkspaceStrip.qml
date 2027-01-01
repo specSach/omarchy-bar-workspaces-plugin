@@ -117,6 +117,11 @@ BarWidget {
     Quickshell.execDetached(["omarchy-hyprland-workspace-layout-toggle",mode])
   }
   function duration(ms,key) { return Style.duration(Options.duration(opts,ms,key)) }
+  readonly property var focusClient: opts.motion==="flow" && available ? currentWindow() : null
+  readonly property alias flight: preview
+  function hiddenApp(id) {
+    return opts.icons==="none" || opts.style==="numbers" || Apps.masked(opts,config.rules,id) || config.rules[id]?.policy==="hide"
+  }
   function reread() { preferences.reread() }
   function applications() {
     const result = new Map()
@@ -360,6 +365,8 @@ BarWidget {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") root.refresh()
+      if (name==="movewindowv2" && root.opts.motion==="flow" && root.opts.dragPreview && root.available)
+        root.moved(String(event.data))
       // Quickshell credits every workspace switch to the focused monitor, as
       // the event doesn't say which one switched, and misses the workspace a
       // monitor falls back to when its own is moved away. Moving workspaces
@@ -493,6 +500,42 @@ BarWidget {
     else if (win.wayland) win.wayland.activate()
   }
 
+  // movewindowv2 carries address, numeric ID and name. The previous visual
+  // model survives until the next event-loop turn, even on a dynamic desk.
+  property var transfer: null
+  function moved(data) {
+    if (dragWindow) return
+    const [raw,id]=data.split(",",2)
+    const addr=Apps.addressOf({address:raw}), to=Number(id)
+    if (!addr || !Number.isInteger(to) || to<=0 || blockOf(to)!==block) return
+    if (preview.destination?.workspaceId===to && preview.visible) return
+    for (let i=0;i<workspaces.count;i++) {
+      const source=workspaces.itemAt(i)
+      if (!source || source.workspaceId===to) continue
+      const app=source.previousApps.find(a=>a.windows.some(w=>Apps.addressOf(w)===addr))
+      if (!app || hiddenApp(app.id)) continue
+      const win=app.windows.find(w=>Apps.addressOf(w)===addr)
+      const origin=source.iconCenter(app.key,true)
+      if (origin<0) return
+      transferDelay.stop()
+      transfer={win,to,origin,app:{id:app.id,key:app.key,icon:app.icon,name:app.name}}
+      Qt.callLater(completeTransfer)
+      return
+    }
+  }
+  // The new workspace may be published after the raw event. Give the
+  // compositor one bounded grace period, then drop unconfirmed animations.
+  Timer { id: transferDelay; interval: 52; onTriggered: root.completeTransfer(true) }
+  function completeTransfer(last=false) {
+    const job=transfer
+    transfer=null
+    if (!job?.win || !available || !opts.dragPreview || hiddenApp(job.app.id)) return
+    const dest=workspaces.itemAt(ids.indexOf(job.to))
+    if (job.win.workspace?.id===job.to && dest?.workspaceId===job.to && dest.tileApps.some(a=>a.windows.includes(job.win)))
+      preview.fly(job.app,job.origin,dest)
+    else if (!last) { transfer=job; transferDelay.restart() }
+  }
+
   function moveWindow(win, target) {
     const addr = Apps.addressOf(win)
     if (!addr || !Hyprland.toplevels.values.includes(win) || !ids.includes(target)
@@ -501,7 +544,7 @@ BarWidget {
     const source = workspaces.itemAt(ids.indexOf(win.workspace.id))
     const destination = workspaces.itemAt(ids.indexOf(target))
     if (source && source.modelData === win.workspace.id && destination && destination.modelData === target) {
-      const app = source.apps.find(a => a.windows.includes(win))
+      const app = source.tileApps.find(a => a.windows.includes(win))
       if (app && opts.dragPreview) preview.land(app, source, destination)
     }
     dispatch('hl.dsp.window.move({ workspace = "' + target + '", follow = false, window = "' + addr + '" })')
@@ -526,7 +569,7 @@ BarWidget {
   readonly property var menu: menuLoader.item
   readonly property var dragWindow: pointer.dragging && pointer.valid ? pointer.candidate : null
   readonly property bool available: !!bar && !bar.barHidden && !bar.sessionLocked && !underFullscreen
-  onAvailableChanged: if (!available) { close(); pointer.resetPress(); hovered = null }
+  onAvailableChanged: if (!available) { transfer=null; close(); pointer.resetPress(); hovered = null }
   function close() {
     enterDelay.stop()
     leaveDelay.stop()
@@ -591,6 +634,7 @@ BarWidget {
 
   implicitWidth: root.vertical ? barSize : grid.implicitWidth + stripPadding
   implicitHeight: root.vertical ? grid.implicitHeight : barSize
+  readonly property alias ribbon: highlight
   Rectangle {
     visible: root.opts.style === "connected"
     anchors.fill: grid
@@ -598,6 +642,7 @@ BarWidget {
     radius: Style.space(10) * root.opts.radius / 100
     color: Util.alpha(palette.surface,root.opts.opacity/100)
   }
+  Local.FlowHighlight { id: highlight; host: root; grid: grid; delegates: workspaces }
   Grid {
     id: grid
     columns: root.vertical ? 1 : Math.max(1, desks.count)

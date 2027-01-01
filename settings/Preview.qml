@@ -14,7 +14,16 @@ Rectangle {
   property int scenario: 0
   property int movedTo: 1
   property int windowIndex: 0
-  onScenarioChanged: { movedTo=1; windowIndex=0 }
+  property bool extra: false
+  property bool transferred: false
+  property var pointed: null
+  readonly property alias flight: ghost
+  readonly property bool quickActions: panel.simple || panel.page===5
+  readonly property bool hasIcons: opts.style!=="numbers" && opts.icons!=="none" && !["apps","full"].includes(opts.privacy)
+  readonly property bool available: visible
+  readonly property var focusClient: scenario===2 ? delegates.itemAt(ids.indexOf(2))?.apps[0]?.windows[windowIndex]||null:null
+  function hiddenApp(id) { return opts.icons==="none" || opts.style==="numbers" || Apps.masked(opts,config.rules,id) || config.rules[id]?.policy==="hide" }
+  onScenarioChanged: { movedTo=1; windowIndex=0; extra=false; transferred=false; ghost.cancel() }
   property int selected: 2
   readonly property var scenarios: panel.t(
     ["Обычный","Много окон","Группы","Пустые столы","Перенос","Срочное окно","Карточка","Вертикально"],
@@ -49,14 +58,20 @@ Rectangle {
   readonly property int pitch: extent + Style.space(opts.iconGap)
   readonly property int numberSize: Style.space((opts.style==="compact"?12:16)+opts.padding*2)
   readonly property var menuTarget: null
-  readonly property var dragWindow: scenario===4 ? {workspace:{id:1}} : null
-  readonly property var hovered: scenario===4 ? delegates.itemAt(ids.indexOf(2)) : null
+  readonly property var dragWindow: null
+  readonly property var hovered: pointed
   readonly property color emptyInk: colors.empty || panel.ink
   readonly property alias colors: palette
+  readonly property alias ribbon: highlight
   Plugin.ThemePalette { id: palette; options: sample.opts }
   readonly property var names: ["zen-browser","foot","omarchy-agent-opencode","firefox","omarchy-spotify","zed","telegram","chromium","kitty"]
   function workspaceById(id) {
     let list = id===1 ? [6] : id===2 ? [0,1,2] : id===3 ? [4] : []
+    if (scenario===0 && transferred) {
+      if (id===2) list=[0,2]
+      if (id===3) list.push(1)
+    }
+    if (scenario===0 && extra && id===3) list.push(0)
     if (scenario===1 && id===2) list = [0,1,2,3,4,5,6,7,8]
     if (scenario===2 && id===2) list = [0,0,0,1,1]
     if (scenario===3) list = []
@@ -75,22 +90,35 @@ Rectangle {
   function blockOf(id) { return 0 }
   function snap(value,origin) { return panel.host.snap(value,origin) }
   function duration(ms,key) { return Style.duration(O.duration(opts,ms,key)) }
+  function move(to) {
+    const guide=scenario===4
+    const from=guide?movedTo:transferred?3:2
+    const source=delegates.itemAt(ids.indexOf(from))
+    const dest=delegates.itemAt(ids.indexOf(to))
+    const app=source?.tileApps.find(a=>a.id===names[guide?6:1])
+    const origin=app?source.iconCenter(app.key,true):-1
+    if (guide) movedTo=to
+    else transferred=!transferred
+    const incoming=dest?.tileApps.find(a=>a.id===app?.id)
+    if (origin>=0 && incoming && opts.dragPreview) ghost.fly(incoming,origin,dest)
+  }
   function play() {
-    if (scenario===4) movedTo=movedTo===1?2:1
+    if (scenario===4) move(movedTo===1?2:1)
     else if (scenario===2) windowIndex=(windowIndex+1)%3
     else selected = selected===2 ? 3 : 2
   }
   radius: Style.space(11)
   color: Util.alpha(panel.ink,0.048)
-  implicitHeight: Style.space(vertical ? 222 : scenario===6 ? 176 : 116)
+  implicitHeight: Style.space(vertical ? 222 : scenario===6 ? 176 : panel.simple?108:116)
   Behavior on implicitHeight { NumberAnimation { duration: Style.duration(170); easing.type: Easing.OutCubic } }
   Item {
     anchors.fill: parent; anchors.bottomMargin: Style.space(47); clip: true
     Rectangle {
       visible: sample.opts.style==="connected"
-      anchors.fill: grid; radius: Style.space(10)
-      color: sample.colors.surface
+      anchors.fill: grid; anchors.margins: sample.inset; radius: Style.space(10)*sample.opts.radius/100
+      scale: grid.scale; color: Util.alpha(sample.colors.surface,sample.opts.opacity/100)
     }
+    Plugin.FlowHighlight { id: highlight; host: sample; grid: grid; delegates: delegates }
     Grid {
       id: grid
       anchors.centerIn: parent
@@ -108,8 +136,14 @@ Rectangle {
         }
       }
     }
+    Item {
+      anchors.fill: grid; scale: grid.scale
+      Plugin.DragPreview { id: ghost; host: sample; pointerArea: area }
+    }
     MouseArea {
+      id: area
       anchors.fill: parent
+      hoverEnabled: true
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       property int origin: 0
       function at(m) {
@@ -117,9 +151,11 @@ Rectangle {
         return grid.childAt(p.x,p.y)?.workspaceId||0
       }
       onPressed: m=>origin=at(m)
+      onPositionChanged: m=>sample.pointed=delegates.itemAt(sample.ids.indexOf(at(m)))
+      onExited: sample.pointed=null
       onReleased: m=>{
         const dest=at(m)
-        if (sample.scenario===4 && m.button===Qt.RightButton && origin===sample.movedTo && dest) sample.movedTo=dest
+        if (sample.scenario===4 && m.button===Qt.RightButton && origin===sample.movedTo && dest && dest!==origin) sample.move(dest)
       }
       onClicked: m => {
         if (m.button!==Qt.LeftButton) return
@@ -201,10 +237,28 @@ Rectangle {
     anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Style.space(9)
     spacing: Style.space(6)
     Press {
+      visible: !sample.quickActions
       width: Math.min(Style.space(202),sample.width-Style.space(60))
       text: sample.scenarios[sample.scenario]+"   󰅀"
       onClicked: sample.panel.pick(sample.panel.t("Сценарий","Scenario"),sample.scenarios,sample.scenario,i=>{sample.scenario=i;sample.selected=2})
     }
-    Press { text: "󰐊"; hint: sample.panel.t("Проверить анимацию","Replay"); onClicked: sample.play() }
+    Press {
+      readonly property bool compact: sample.width<Style.space(435)
+      text: !sample.quickActions?"󰐊":compact?"󰓩":sample.panel.t("󰓩  Переход","󰓩  Switch")
+      hint: sample.panel.t("Переключить стол в примере","Switch workspace in preview")
+      onClicked: sample.play()
+    }
+    Press {
+      visible: sample.quickActions && sample.hasIcons
+      text: (sample.extra?"−":"+")+(sample.width<Style.space(435)?"":sample.extra?sample.panel.t("  Закрыть","  Close"):sample.panel.t("  Открыть","  Open"))
+      hint: sample.panel.t("Открыть или закрыть окно в примере","Open or close a sample window")
+      onClicked: { if (sample.opts.icons==="active") sample.selected=3; sample.extra=!sample.extra }
+    }
+    Press {
+      visible: sample.quickActions && sample.hasIcons && sample.opts.icons==="all"
+      text: sample.width<Style.space(435)?"󰁔":sample.panel.t("󰁔  Перенос","󰁔  Move")
+      hint: sample.panel.t("Переместить окно в примере","Move a sample window")
+      onClicked: sample.move(sample.transferred?2:3)
+    }
   }
 }

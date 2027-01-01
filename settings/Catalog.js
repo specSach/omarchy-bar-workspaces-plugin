@@ -5,9 +5,18 @@ const tabs = [
   ["󰍽","Управление","Controls"],["󰓅","Анимации","Motion"],["󰍺","Мониторы","Monitors"],
   ["󰆓","Мои пресеты","My presets"],["󰍉","Поиск","Search"],["󰚑","Что нового","What's new"],["󰋽","О плагине","About"],
   ["󰋜","Обзор","Overview"],["󰋖","Справка","Help"],["󰋚","История","History"],["󰒓","Приложения","Applications"],
-  ["󰐊","Сценарии","Workflows"],["󰚫","Автоматика","Automation"]
+  ["󰐊","Сценарии","Workflows"],["󰚫","Автоматика","Automation"],["󰒓","Основной","Simple"]
 ]
-const navigation=[11,8,0,1,2,3,4,5,6,14,7,15,16,13,12,9,10]
+const categories=[
+  ["󰏘","Оформление","Appearance",[0,2]],
+  ["󰍹","Рабочие столы","Workspaces",[1,6]],
+  ["󰖲","Окна","Windows",[3]],
+  ["󰍽","Управление","Controls",[4,5]],
+  ["󰚫","Автоматизация","Automation",[14,15,16]],
+  ["󰆓","Профили","Profiles",[7,11,13]]
+]
+const navigation=[].concat(...categories.map(g=>g[3]))
+const simpleKeys=["style","iconSize","display","empty","cardStyle","hoverMenu","motion"]
 const sections = [
  [
   ["style","Стиль","Style","Классика|Минимал|Мягкий|Контур|Компактный|Единый|Номера|Иконки","Classic|Minimal|Soft|Outline|Compact|Connected|Numbers|Icons"],
@@ -25,7 +34,7 @@ const sections = [
  [
   ["display","Отображение","Display","Стандарт|Динамически|Фиксировано","Standard|Dynamic|Fixed"],
   ["count","Постоянные номера","Persistent slots",""],["spare","Свободный стол","Extra free slot"],
-  ["empty","Пустые столы","Empty slots","Приглушить|Показать|Скрыть","Dim|Show|Hide"],
+  ["empty","Пустые столы","Empty slots","Приглушить|Показать|Скрыть|Точки|Штрихи","Dim|Show|Hide|Dots|Dashes"],
   ["ten","Показывать 10 вместо 0","Use 10 instead of 0"],
   ["numbers","Номера","Numbers","Всегда|Активный и пустые|Только пустые","Always|Active and empty|Empty only"],
   ["fixedWidth","Одинаковая ширина","Equal widths"],["maxWidth","Лимит ширины · 0 = авто","Width cap · 0 = auto","%"]
@@ -61,7 +70,7 @@ const sections = [
   ["invert","Обратная прокрутка","Reverse scrolling"],["sensitivity","Чувствительность","Sensitivity","%"]
  ],
  [
-  ["motion","Режим","Motion","Системный|Плавный|Быстрый|Экономичный|Выключены|Свой","System|Smooth|Fast|Eco|Off|Custom"],
+   ["motion","Анимации","Motion","Flow · Перетекание|Native · Системные|Subtle · Сдержанные|Без анимаций|Свой режим|Плавные|Быстрые|Экономичные","Flow|Native|Subtle|Instant|Custom|Smooth|Fast|Eco"],
   ["themeMs","Переход темы","Theme transition","ms"],["showMs","Появление иконок","Icon entrance","ms"],
   ["hideMs","Исчезновение иконок","Icon exit","ms"],["switchMs","Переключение столов","Workspace switch","ms"],
   ["hoverMs","Наведение","Hover","ms"],["moveMs","Перенос","Move","ms"]
@@ -79,7 +88,8 @@ const groups={
   motion:["Переходы","Transitions"],autoCheck:["Параметры редактора","Editor preferences"]
 }
 const keywords={
-  motion:"тормозит лаги скорость плавность экономия slow lag battery performance speed",
+  motion:"тормозит лаги скорость плавность экономия полёт перелёт движение slow lag battery performance speed flight animation",
+  empty:"точка точки маркер штрих полоска dot dash marker",
   iconSize:"маленькие иконки крупные размер масштаб small icons bigger scale",
   privateTitles:"скрыть окна заголовок стрим экран запись hide windows streaming presentation privacy",
   gap:"зазор отступ пробел spacing space",iconGap:"зазор отступ spacing",
@@ -106,7 +116,7 @@ const help={
   opacity:["Меняет только заливку. Номера и иконки остаются видны.","Only changes the fill. Numbers and icons stay visible."],
   hoverScale:["100% отключает увеличение под указателем.","100% disables zoom under the pointer."],
   count:["Первые номера остаются на панели даже без окон.","Keep the first slots visible even when empty."],
-  empty:["Скрытие пустых столов не затрагивает активный и закреплённые приложения.","Hiding empty slots keeps the active workspace and pins."],
+  empty:["Точки и штрихи оставляют места для первых столов даже в динамическом режиме. Наведите, чтобы увидеть номер.","Dots and dashes keep the first slots visible even in dynamic mode. Hover to reveal the number."],
   ten:["Меняется только подпись. Super + 0 открывает десятый стол.","Only changes the label. Super + 0 selects workspace ten."],
   numbers:["Если значки не помещаются, номер останется виден.","Numbers remain visible when icons do not fit."],
   icons:["Ограничьте значки активным столом или уберите их совсем.","Limit icons to the active workspace or hide them."],
@@ -138,7 +148,7 @@ const help={
   invert:["Меняет направление обоих вариантов прокрутки.","Reverse both scroll gestures."],
   sensitivity:["100% — стандартный шаг. Уменьшите, если тачпад пропускает столы.","100% is the normal step. Reduce if a swipe skips slots."],
   hints:["Подробный режим добавляет исходное значение, сравнение и ключ настройки.","Detailed hints add the default, comparison and setting key."],
-  rememberPage:["Если выключить, настройки всегда откроются на странице «Обзор».","When off, settings always open on Overview."],
+  rememberPage:["Возвращает последний раздел расширенного режима. Сам режим запоминается всегда.","Restores the last Advanced section. The mode itself is always remembered."],
   style:["Меняет форму и содержимое капсул. Наведите на вариант, чтобы примерить его.","Changes capsule shape and content. Hover over a style to preview it."],
   height:["Чем выше капсула, тем больше места для иконки. Предел — высота панели.","A taller capsule fits larger icons up to bar height."],
   iconSize:["Высота капсулы ограничивает размер. Нажмите число для точного ввода.","Capsule height limits the actual size. Click the number for precise input."],
@@ -155,7 +165,7 @@ const help={
   closeButton:["Добавляет действие «Закрыть» в меню строки. Закрытие окна нельзя отменить здесь.","Adds Close to row actions. Closing a window cannot be undone here."],
   hoverMenu:["Если выключить, карточка по-прежнему доступна назначенной кнопкой.","When off, the assigned mouse action still opens the card."],
   threshold:["Сколько нужно пройти с зажатой ПКМ, чтобы начать перенос.","Pointer travel with right button held before dragging begins."],
-  motion:["Системное отключение анимации важнее этого режима. Ctrl + P повторит переход.","System reduced motion takes precedence. Ctrl + P replays the transition."],
+  motion:["Flow перемещает подсветку и иконки. Subtle даёт короткие переходы без перелётов. Ctrl + P повторяет пример.","Flow glides between workspaces and moves icons. Subtle uses short fades without travel. Ctrl + P replays the example."],
   autoCheck:["Проверяет стабильный релиз при открытии, максимум раз в сутки.","Check the stable release when opening settings, at most once daily."],
   overflow:["+N показывает число скрытых значков. Нажмите для просмотра окон.","+N counts hidden icons. Click to see all windows."],
   fixedWidth:["Резервирует одинаковое место под иконки на каждом столе.","Reserve the same number of icon slots on every workspace."],
@@ -173,10 +183,18 @@ const presets = [
  ["Accessibility","Крупные элементы и спокойные переходы","Larger controls and reduced motion",{iconSize:18,height:24,fontSize:15,cardIcon:30,cardWidth:380,gap:8,padding:8,motion:"off",empty:"show"}]
 ]
 function visible(k,o) {
+  const marked=o.empty==="dash" || o.empty==="dot"
+  if (["iconSize","iconGap","maxIcons","hoverScale","group","sort","appCount","overflow","activeFirst"].includes(k)
+      && (o.icons==="none" || o.style==="numbers" || ["full","apps"].includes(o.privacy))) return false
+  if (k==="appCount" && !o.group) return false
+  if (k==="gap" && o.style==="connected") return false
+  if (k==="threshold" && !o.dragWindows) return false
+  if (k==="enterDelay" && !o.hoverMenu) return false
+  if (sections[3].some(r=>r[0]===k) && !["privacy","privateTitles"].includes(k) && o.privacy==="full") return false
   if (k === "accent") return o.colors !== "system"
   if (sections[0].slice(11).some(r=>r[0]===k)) return o.colors === "custom"
   if (k.endsWith("Ms")) return o.motion === "custom"
-  if (k === "count") return o.display !== "dynamic" && o.empty !== "hide"
-  if (k === "spare") return o.display === "dynamic"
+  if (k === "count") return marked || (o.display !== "dynamic" && o.empty !== "hide")
+  if (k === "spare") return o.display === "dynamic" && !marked
   return true
 }

@@ -3,12 +3,14 @@ import qs.Commons
 import qs.Commons as Commons
 import "." as Local
 import "../Options.js" as O
+import ".." as Plugin
 
 Rectangle {
   id: dialog
   required property var panel
   property var request: ({})
   property bool invalid: false
+  readonly property bool gallery: request.key==="style"
   property int limit: 60
   readonly property var matches: (request.labels||[]).map((text,key)=>({text,key})).filter(o=>
     !search.visible || o.text.toLowerCase().includes(search.text.trim().toLowerCase()))
@@ -39,7 +41,7 @@ Rectangle {
   }
   MouseArea { anchors.fill: parent; onClicked: dialog.cancel() }
   Rectangle {
-    width: Math.min(parent.width-24,Style.space(414))
+    width: Math.min(parent.width-24,Style.space(dialog.gallery?550:414))
     height: Math.min(parent.height-24,content.height+Style.space(36))
     anchors.centerIn: parent
     anchors.verticalCenterOffset: dialog.request.key==="style" ? (parent.height-height)/2-Style.space(14) : 0
@@ -64,36 +66,69 @@ Rectangle {
           editor.onTextChanged: { dialog.limit=60; view.contentY=0 }
           onAccepted: if (dialog.matches.length===1) dialog.submit(dialog.matches[0].key)
         }
-        Repeater {
+        Grid {
+          width: parent.width
+          columns: dialog.gallery && width>=Style.space(452)?2:1
+          spacing: Style.space(7)
+          Repeater {
           model: dialog.matches.slice(0,dialog.limit)
           Local.Press {
+            id: choice
             required property var modelData
             readonly property int index: modelData.key
+            readonly property string kind: O.enums.style[index]||""
             text: modelData.text; alignLeft: true; selected: index===dialog.request.selected
-            width: parent.width; height: Style.space(36)
+            width: (parent.width-(parent.columns-1)*parent.spacing)/parent.columns
+            height: Style.space(dialog.gallery?56:36)
             onClicked: dialog.submit(index)
-            onHoveredChanged: if (dialog.request.key==="style") dialog.panel.trial=hovered?O.enums.style[index]:""
+            onHoveredChanged: if (dialog.gallery) dialog.panel.trial=hovered?kind:""
+            onActiveFocusChanged: if (dialog.gallery) dialog.panel.trial=activeFocus?kind:""
+            Rectangle {
+              visible: dialog.gallery && choice.kind==="connected"
+              anchors.fill: miniature
+              radius: height/2; color: Util.alpha(dialog.panel.ink,0.12)
+            }
             Row {
-              visible: dialog.request.key==="style"
+              id: miniature
+              visible: dialog.gallery
               anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: Style.space(12)
-              property string kind: O.enums.style[parent.index] || ""
-              spacing: kind==="connected"?0:Style.space(3)
+              spacing: choice.kind==="connected"?0:Style.space(3)
               Repeater {
                 model: parent.visible?3:0
                 Rectangle {
+                  id: slot
                   required property int index
-                  width: Style.space(parent.kind==="compact"?18:24); height: Style.space(18)
+                  readonly property bool logo: choice.kind!=="numbers" && index!==2
+                  width: Style.space(choice.kind==="compact"?24:logo && choice.kind!=="icons"?36:21)
+                  height: Style.space(20)
                   radius: height/2
-                  color: Util.alpha(dialog.panel.accent,parent.kind==="outline" || (index && parent.kind==="minimal") ? 0 : index?0.16:parent.kind==="soft"?0.5:1)
-                  border.color: parent.kind==="outline"?dialog.panel.accent:"transparent"
-                  Local.Caption {
+                  color: Util.alpha(dialog.panel.accent,choice.kind==="outline" || (index && ["minimal","connected"].includes(choice.kind)) ? 0 : index?0.14:choice.kind==="soft"?0.52:1)
+                  border.color: choice.kind==="outline"?dialog.panel.accent:"transparent"
+                  Row {
                     anchors.centerIn: parent
-                    text: parent.parent.kind==="icons"?"◆":String(parent.index+1)
-                    color: parent.index || parent.parent.kind==="outline"?dialog.panel.ink:dialog.panel.paper
+                    spacing: Style.space(choice.kind==="compact"?1:3)
+                    Local.Caption {
+                      visible: choice.kind!=="icons" || !slot.logo
+                      text: String(slot.index+1); font.pixelSize: Style.space(11)
+                      color: slot.index || choice.kind==="outline"?dialog.panel.ink:dialog.panel.paper
+                    }
+                    Plugin.AppIcon {
+                      id: image
+                      visible: slot.logo
+                      width: Style.space(13); height: width
+                      readonly property string app: slot.index?"telegram":"foot"
+                      iconUrl: slot.logo?dialog.panel.host.iconFor({id:app,icon:app}):""
+                      Local.Caption {
+                        anchors.centerIn: parent; visible: image.missing
+                        text: slot.index?"T":"F"
+                        color: slot.index || choice.kind==="outline"?dialog.panel.ink:dialog.panel.paper
+                      }
+                    }
                   }
                 }
               }
             }
+          }
           }
         }
         Local.Press {

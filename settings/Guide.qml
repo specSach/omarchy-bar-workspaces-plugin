@@ -14,9 +14,9 @@ Column {
   readonly property var lessons: [
     [0,"Переход между столами","Switch workspaces","Нажмите на номер в примере. Меняется только предпросмотр. На панели ЛКМ по активному номеру по умолчанию меняет раскладку окон.","Click a number above to try switching. On the bar, clicking the active number cycles layouts by default."],
     [2,"Окна одного приложения","Multiple windows","Нажмите на иконку на панели несколько раз, чтобы перебрать окна. ПКМ откроет полный список.","Click a bar icon repeatedly to cycle windows. Right-click for the full list."],
-    [4,"Перенос окна","Move a window","Зажмите ПКМ на иконке и перетащите на другой стол. Отпустите вне панели для отмены. Подсветка показывает цель.","Right-drag an icon to a workspace. Release outside to cancel. The outline shows the destination."],
+    [4,"Перенос окна","Move a window","Зажмите ПКМ на значке Telegram в примере и перетащите на другой стол. На панели отпустите вне номера для отмены.","Right-drag the Telegram icon to another workspace in the example. On the bar, release outside the strip to cancel."],
     [6,"Карточка окон","Window card","Наведите на стол и выберите окно. Меню строки позволяет перенести конкретное окно. В режиме приватности заголовки скрыты.","Hover a workspace and choose a window. Row actions move that specific window. Privacy hides titles."],
-    [1,"Настройте под себя","Make it yours","Кнопка со звездой закрепляет настройку в обзоре. ПКМ сбрасывает значение. Ctrl + Z отменяет изменение. Открыть эту справку снова — F1.","Star a setting to pin it. Right-click to reset. Ctrl + Z undoes changes. F1 reopens this guide."]
+    [1,"Настройте под себя","Make it yours","Основной режим содержит семь параметров. В расширенном звезда закрепляет настройку в «Профили → Обзор». ПКМ сбрасывает значение. Ctrl + Z отменяет изменение.","Simple has seven essentials. In Advanced, star settings to pin them to Profiles → Overview. Right-click to reset. Ctrl + Z undoes changes."]
   ]
   function show(i) { panel.lesson=i; panel.preview.scenario=lessons[i][0]; panel.preview.selected=2 }
   function value(spec,v) {
@@ -59,9 +59,9 @@ Column {
       Local.Press {
         selected: true
         text: page.step===4?page.panel.t("Готово","Done"):page.panel.t("Далее →","Next →")
-        onClicked: page.step===4?page.panel.navigate(11):page.show(page.step+1)
+        onClicked: page.step===4?page.panel.mode(page.history.advanced):page.show(page.step+1)
       }
-      Local.Press { visible: page.step<4; subtle: true; text: page.panel.t("Пропустить","Skip"); onClicked: page.panel.navigate(11) }
+      Local.Press { visible: page.step<4; subtle: true; text: page.panel.t("Пропустить","Skip"); onClicked: page.panel.mode(page.history.advanced) }
     }
     Local.Setting { spec: C.rows(["hints"])[0]; panel: page.panel }
     Local.Caption { width: parent.width; wrapMode: Text.Wrap; opacity: 0.75; text: page.panel.t("Shift + ПКМ — настройки    Ctrl + F — поиск    Ctrl + P — пример","Shift + right-click: settings    Ctrl + F: search    Ctrl + P: replay") }

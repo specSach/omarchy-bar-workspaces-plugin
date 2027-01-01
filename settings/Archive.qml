@@ -8,6 +8,7 @@ Item {
   property var entries: []
   property var recent: []
   property int lastPage: 11
+  property bool advanced: false
   property bool introduced: false
   property bool failed: false
   property double lastWrite: 0
@@ -28,12 +29,13 @@ Item {
       entries=x.entries.slice(0,20).filter(e=>Number.isSafeInteger(e.time) && e.time>0 && e.time<=Date.now() &&
         typeof e.snapshot==="string" && O.parse(e.snapshot))
       if (Number.isInteger(x.lastPage)) lastPage=x.lastPage
+      advanced=x.advanced===true
       introduced=x.introduced===true
       recent=(x.recent||[]).slice(0,8).filter(v=>v && O.valid("accent",v))
     } catch (_) { failed=true }
   }
   function persist() {
-    if (!failed) file.setText(JSON.stringify({entries,lastPage,introduced,recent}))
+    if (!failed) file.setText(JSON.stringify({entries,lastPage,advanced,introduced,recent}))
   }
   function save(data,manual) {
     const time=Date.now()

@@ -5,12 +5,26 @@ function load(file,names) {
   const source = fs.readFileSync(file,"utf8")
   return vm.runInNewContext(source + "\n;({" + names + "})")
 }
-const o = load("Options.js","resolve,parse,blank,defaults,validOptions,ids,duration")
+const o = load("Options.js","resolve,parse,blank,defaults,validOptions,ids,duration,enums")
 const m = load("WorkspaceModel.js","group,visibleApps,slots,menuRows,layout,masked,titles,tiles,moves")
-const catalog = load("settings/Catalog.js","sections,presets,search")
+const catalog = load("settings/Catalog.js","sections,presets,search,visible,rows,categories,simpleKeys,navigation")
 const keys = new Set(catalog.sections.flat().map(row=>row[0]))
 keys.add("language")
 assert.deepEqual([...keys].sort(),Object.keys(o.defaults()).sort())
+assert.equal(catalog.categories.length,6)
+assert.equal(catalog.rows(catalog.simpleKeys).length,7)
+assert.deepEqual([...catalog.navigation].sort((a,b)=>a-b),[0,1,2,3,4,5,6,7,11,13,14,15,16])
+for (const [k,,,ru,en] of catalog.sections.flat()) if (k in o.enums) {
+  for (const labels of [ru,en]) assert.equal(labels.split("|").length,o.enums[k].length,k)
+}
+for(const motion of ["system","smooth","fast","eco","off","custom","subtle","flow"]) {
+  assert.ok(o.validOptions({motion}))
+  assert.ok(o.duration({...o.defaults(),motion},200,"moveMs")<300)
+}
+assert.equal(o.duration({motion:"subtle"},200,"moveMs"),0)
+assert.equal(catalog.visible("iconSize",{...o.defaults(),icons:"none"}),false)
+assert.equal(catalog.visible("cardStyle",{...o.defaults(),privacy:"full"}),false)
+assert.equal(catalog.visible("privacy",{...o.defaults(),privacy:"full"}),true)
 for (const [label,,,options] of catalog.presets) assert.ok(o.validOptions(options),label)
 assert.equal(catalog.search("маленькие иконки")[0][0],"iconSize")
 assert.equal(catalog.search("тормозит")[0][0],"motion")
@@ -58,6 +72,13 @@ client.lastIpcObject={pinned:true}
 assert.equal(m.moves([pendingMove],[client],screens).length,0)
 const dynamic={...o.defaults(),display:"dynamic"}
 assert.deepEqual([...o.ids(dynamic,10,12,new Map([[14,true],[15,false]]),[3,1])],[11,12,14,1,3])
+for (const empty of ["dot","dash"]) for (const spare of [true,false]) {
+  const marked={...dynamic,empty,count:3,spare}
+  assert.deepEqual([...o.ids(marked,10,16,new Map([[19,true]]),[1])],[11,12,13,16,19,1])
+  assert.equal(catalog.visible("count",marked),true)
+  assert.equal(catalog.visible("spare",marked),false)
+}
+assert.deepEqual([...o.ids({...dynamic,spare:false},0,6,new Map([[8,true]]),[])],[6,8])
 const rows=[1,2,3].map(n=>({address:String(n),wayland:{appId:n===2?"other":"test"}}))
 const label='<img src="https://invalid.example">'
 const apps=m.group(rows,id=>({id,name:label}))

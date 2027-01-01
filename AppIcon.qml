@@ -21,6 +21,7 @@ Item {
     started = true
     load()
   }
+  Component.onDestruction: started=false
   onIconUrlChanged: {
     retry.stop()
     retries = 0
@@ -34,7 +35,7 @@ Item {
   }
 
   function load() {
-    if (!icon || !frameFactory) return
+    if (!icon || !started || !frameFactory) return
     failed = false
     const keepNewer = fade.running && blend >= 0.5
     fade.stop()

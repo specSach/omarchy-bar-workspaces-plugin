@@ -26,18 +26,29 @@ Item {
   readonly property bool hovered: host.hovered === capsule
   readonly property bool dropping: hovered && !!host.dragWindow && host.dragWindow.workspace?.id !== modelData
   readonly property bool occupied: appCount > 0
+  readonly property bool marker: !occupied && !tileApps.length && !shown && !hovered &&
+    (opts.empty==="dot" || opts.empty==="dash")
+  property real markLevel: marker?1:0
+  Behavior on markLevel { NumberAnimation { duration: host.duration(105,"hoverMs"); easing.type: Easing.OutCubic } }
   readonly property bool urgent: !shown && apps.some(a => a.windows.some(w => w && w.urgent))
   readonly property string digit: String(opts.ten ? host.slotOf(modelData) : host.slotOf(modelData) % host.slots)
   readonly property bool drawNumber: !capacity || !tileApps.length ||
     (opts.style !== "icons" && (opts.numbers === "always" || (opts.numbers === "active" && shown)))
-  readonly property int numberExtent: drawNumber || opts.fixedWidth ? host.numberSize : Style.space(opts.padding * 2)
+  readonly property int numberExtent: opts.fixedWidth && !tileApps.length ? host.numberSize+capacity*host.pitch :
+    drawNumber || opts.fixedWidth ? host.numberSize : Style.space(opts.padding * 2)
   readonly property var colors: host.colors
+  readonly property bool gliding: host.ribbon.moving
+  readonly property real overlap: gliding ? Math.max(0,Math.min(1,
+    (host.ribbon.position+host.ribbon.extent-(vertical?y:x)-before)/Math.max(1,length-before),
+    ((vertical?y:x)+length-host.ribbon.position)/Math.max(1,length-before))) : 0
   property real selection: shown ? 1 : 0
   property real fillLevel: occupied || hovered || shown ? 1 : 0
-  Behavior on selection { NumberAnimation { duration: host.duration(145,"switchMs"); easing.type: Easing.OutCubic } }
+  Behavior on selection { enabled: opts.motion!=="flow"; NumberAnimation { duration: host.duration(145,"switchMs"); easing.type: Easing.OutCubic } }
   Behavior on fillLevel { NumberAnimation { duration: host.duration(120,"hoverMs"); easing.type: Easing.OutCubic } }
   readonly property color background: Util.mix(colors.surface, colors.accent, selection)
   readonly property color labelColor: {
+    if (gliding && opts.style!=="outline" && opts.opacity>=35)
+      return overlap>0.48?colors.selectedText:colors.idleText
     if (fillLevel === 0) return Util.alpha(host.emptyInk, opts.empty === "show" ? 1 : 0.6)
     if (opts.style === "outline" || opts.opacity < 35 || (opts.style === "minimal" && !shown)) return host.emptyInk
     const text = selection === 1 ? colors.selectedText : selection === 0 ? colors.idleText
@@ -51,12 +62,14 @@ Item {
   height: vertical ? length : host.barSize
 
   ListModel { id: tiles }
+  property var previousApps: []
   property bool ready: false
   function sync() {
     // A delegate may be detached between a client event and this callLater.
     if (capsule && capsule.parent && tiles && tileApps) {
       const real=tileApps.filter(a=>!a.launch)
       const visible=real.length>=Math.min(capacity,limit) ? real : tileApps.slice(0,Math.min(limit,capacity))
+      previousApps=opts.motion==="flow" && opts.dragPreview?real:[]
       Apps.syncTiles(tiles,visible,capacity,limit,opts.overflow,opts.sort!=="stable")
     }
   }
@@ -88,14 +101,14 @@ Item {
     return null
   }
   // Follow the incoming tile while its neighbours expand or collapse.
-  function iconCenter(key) {
+  function iconCenter(key,strict=false) {
     const origin = (vertical ? y : x) + before
     for (let i = 0; i < icons.count; i++) {
       const tile = icons.itemAt(i)
       if (!tile || tile.leaving || tile.uid !== "app:" + key) continue
       return origin + (vertical ? tile.y + tile.height / 2 : tile.x + tile.width / 2) - strip.offset
     }
-    return origin + (length - before) / 2
+    return strict?-1:origin + (length - before) / 2
   }
 
   Rectangle {
@@ -107,8 +120,10 @@ Item {
     antialiasing: true
     readonly property real strength: opts.style === "outline" ? 0.15 : opts.style === "soft" ? 0.72 :
       opts.style === "minimal" || opts.style === "connected" ? capsule.selection : 0.96 + 0.04 * capsule.selection
-    color: Util.alpha(capsule.background, capsule.fillLevel * strength * opts.opacity / 100)
-    border.width: opts.style === "outline" ? Math.max(1,opts.border) : opts.border
+    color: capsule.gliding ? Util.alpha(capsule.colors.surface,
+      (opts.style==="connected" || opts.style==="minimal"?0:0.96)*(1-capsule.overlap)*capsule.fillLevel*opts.opacity/100) :
+      Util.alpha(capsule.background, capsule.fillLevel * strength * opts.opacity / 100)
+    border.width: capsule.gliding && capsule.overlap>0.2?0:opts.style === "outline" ? Math.max(1,opts.border) : opts.border
     border.color: Util.alpha(capsule.colors.accent, capsule.fillLevel * (0.36 + 0.64 * capsule.selection))
     Rectangle {
       anchors.fill: parent
@@ -160,6 +175,7 @@ Item {
       Text {
         anchors.centerIn: parent
         visible: capsule.drawNumber
+        opacity: 1-capsule.markLevel
         anchors.horizontalCenterOffset: capsule.vertical ? 0 : -strip.offset / 2
         anchors.verticalCenterOffset: capsule.vertical ? -strip.offset / 2 : 0
         textFormat: Text.PlainText
@@ -170,6 +186,15 @@ Item {
         renderType: Text.NativeRendering
         scale: number.pressScale
         color: capsule.labelColor
+      }
+      Rectangle {
+        anchors.centerIn: parent
+        visible: capsule.markLevel>0
+        opacity: capsule.markLevel*0.76
+        color: capsule.labelColor
+        width: Style.space(opts.empty==="dash"?9:4)
+        height: Style.space(opts.empty==="dash"?2:4)
+        radius: height/2
       }
       Rectangle {
         visible: capsule.urgent
@@ -196,6 +221,16 @@ Item {
         required property bool leaving
         readonly property Item hitArea: hit
         readonly property var app: badge || leaving ? null : capsule.tileApps.find(a => "app:" + a.key === uid)
+        readonly property bool receiving: host.flight.destination===capsule && host.flight.flow &&
+          host.flight.key===tile.app?.key && tile.app?.windows.length===1
+        readonly property var focusClient: capsule.shown && tile.app?.windows.includes(host.focusClient)?host.focusClient:null
+        onFocusClientChanged: if (focusClient && capsule.ready && tile.entered && opts.motion==="flow") pulse.restart()
+        property real emphasis: 1
+        SequentialAnimation {
+          id: pulse
+          NumberAnimation { target: tile; property: "emphasis"; to: 1.105; duration: host.duration(72,"hoverMs"); easing.type: Easing.OutCubic }
+          NumberAnimation { target: tile; property: "emphasis"; to: 1; duration: host.duration(130,"hoverMs"); easing.type: Easing.OutCubic }
+        }
         property bool entered: false
         Component.onCompleted: {
           if (capsule.ready) Qt.callLater(reveal)
@@ -242,14 +277,14 @@ Item {
                        host.y + capsule.y + strip.y + tile.y)
           width: host.iconSize
           height: width
-          opacity: tile.entered && !tile.leaving ? tile.app?.launch ? 0.53 : 1 : 0
+          opacity: tile.entered && !tile.leaving ? tile.receiving?Math.max(0,5*host.flight.progress-4):tile.app?.launch ? 0.53 : 1 : 0
           Behavior on opacity {
-            enabled: capsule.ready
+            enabled: capsule.ready && !tile.receiving
             NumberAnimation { duration: tile.leaving ? host.duration(100,"hideMs") : host.duration(160,"showMs"); easing.type: Easing.OutCubic }
           }
           property real hoverScale: hit.tooltipHovered ? opts.hoverScale / 100 : 1
           Behavior on hoverScale { NumberAnimation { duration: host.duration(100,"hoverMs"); easing.type: Easing.OutCubic } }
-          scale: hit.pressScale * (0.95 + 0.05 * tile.progress) * hoverScale
+          scale: hit.pressScale * (0.95 + 0.05 * tile.progress) * Math.max(hoverScale,tile.emphasis)
           // Omarchy draws many transparent marks in the capsule's own
           // accent. Restore their native paper behind the mark on focus.
           Rectangle {

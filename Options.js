@@ -2,8 +2,8 @@
 const enums = {
   style: ["classic","minimal","soft","outline","compact","connected","numbers","icons"],
   colors: ["system","accent","custom"], display: ["standard","dynamic","fixed"],
-  numbers: ["always","active","empty"], empty: ["dim","show","hide"],
-  icons: ["all","active","none"], motion: ["system","smooth","fast","eco","off","custom"],
+  numbers: ["always","active","empty"], empty: ["dim","show","hide","dot","dash"],
+  icons: ["all","active","none"], motion: ["flow","system","subtle","off","custom","smooth","fast","eco"],
   activeClick: ["layout","menu","none"], iconClick: ["cycle","focus","menu","none"],
   rightClick: ["menu","settings","none","actions","profiles","search"], numberClick: ["focus","menu","none"],
   sort:["stable","opened","alphabet","position","manual"],
@@ -130,19 +130,23 @@ function resolve(settings,data,screen) {
 }
 function duration(o,ms,key) {
   if (o.motion === "off") return 0
+  if (o.motion === "subtle") return key==="moveMs" ? 0 : Math.min(115,ms)
+  if (o.motion === "flow") return key==="switchMs"?180:key==="moveMs"?235:ms
   if (o.motion === "eco") return key === "switchMs" ? 80 : 0
   if (o.motion === "fast") return Math.round(ms * 0.6)
   if (o.motion === "smooth") return Math.min(295,Math.round(ms * 1.22))
   return o.motion === "custom" && key ? o[key] : ms
 }
+function markers(o) { return o.empty==="dot" || o.empty==="dash" }
 function ids(o,base,active,own,guests) {
   const result = []
+  const marked=markers(o)
   for (let i=1;i<=10;i++) {
     const id = base+i
-    if (id === active || own.get(id) || (o.empty !== "hide" && o.display !== "dynamic" &&
+    if (id === active || own.get(id) || (marked && i<=o.count) || (o.empty !== "hide" && o.display !== "dynamic" &&
         (i <= o.count || (o.display === "standard" && own.has(id))))) result.push(id)
   }
-  if (o.display === "dynamic" && o.spare) {
+  if (o.display === "dynamic" && o.spare && !marked) {
     for (let n=base+1;n<=base+10;n++) if (!result.includes(n)) { result.push(n); break }
   }
   return result.sort((a,b)=>a-b).concat(guests.sort((a,b)=>a-b))

@@ -106,7 +106,7 @@ Column {
   Note { visible: page.panel.modifiedOnly && !page.panel.changed.length; text: page.t("Совпадает с образцом","Matches reference") }
   Loader {
     width: parent.width
-    active: !page.panel.modifiedOnly && (page.tab===3 || (page.tab===2 && page.panel.opts.sort==="manual"))
+    active: !page.panel.modifiedOnly && ((page.tab===3 && page.panel.opts.privacy!=="full") || (page.tab===2 && C.visible("sort",page.panel.opts) && page.panel.opts.sort==="manual"))
     sourceComponent: Local.Order { panel: page.panel; cards: page.tab===3 }
   }
   Note { visible: page.searching && query.text && !fields.count && !/вернуть|как было|сброс|откат|restore|reset|undo/i.test(query.text); text: page.t("Ничего не найдено","No matches") }
