@@ -1,5 +1,16 @@
 [
   {
+    "version": "4.0.2",
+    "ru": [
+      "Кнопка «Открыть в Marketplace» ведёт на страницу плагина. Установкой обновлений теперь управляет Omarchy.",
+      "Кнопка «Проверить» только загружает историю релизов с GitHub. Виджет больше не заменяет файлы плагина и не перезапускает оболочку."
+    ],
+    "en": [
+      "Open in Marketplace takes you to the plugin listing. Omarchy now handles updates.",
+      "Check now only fetches release notes from GitHub. The widget no longer replaces plugin files or restarts the shell."
+    ]
+  },
+  {
     "version": "4.0.1",
     "ru": [
       "При перетаскивании значок сохраняет точку захвата. После отпускания он плавно перемещается на своё место, даже если исходный стол исчезает.",

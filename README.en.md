@@ -25,7 +25,7 @@ In the screenshot, two Zen Browser windows share one icon. To jump straight to t
 
 I tested the plugin on **Omarchy 4.6.3** with Hyprland and the built-in Quickshell bar. It uses Omarchy shell components and needs no separate build step.
 
-**Dependencies.** Install with Git. The widget uses `hyprctl`, Omarchy's own utilities and GNU `find` for icon discovery. Release checks use Python 3. Updating from settings also requires Git and GNU `mv` with `--exchange` support. Copying titles and diagnostic reports requires `wl-copy` from `wl-clipboard`.
+**Dependencies.** Installation and updates require Git. The widget uses `hyprctl`, Omarchy's own utilities and GNU `find` for icon discovery. Release checks use Python 3 and GNU `timeout`. Copying titles and diagnostic reports requires `wl-copy` from `wl-clipboard`.
 
 ```bash
 omarchy plugin add https://github.com/specSach/omarchy-bar-workspaces-plugin.git --enable
@@ -222,9 +222,9 @@ Each monitor has its own block of ten workspaces. `0` is the tenth workspace in 
 
 **What's new** displays local notes immediately. When settings open, at most once a day, Python 3 checks the latest stable GitHub release and retrieves `releases.json` from its tag. Cached notes in `~/.local/state/omarchy/bar.workspaces_nt.updates.json` remain available offline. Use **Check now** for a manual refresh or disable automatic checks in **About**. No polling runs while settings are closed.
 
-**Update** installs the displayed release after confirmation. It requires a clean Git checkout of this repository on `main`. The updater validates the tag, manifest and staged plugin, then keeps the previous directory and existing settings in `~/.local/state/omarchy/backups/bar.workspaces_nt/update.*/` and restarts the shell. To roll back manually, replace the installed plugin folder with the saved `bar.workspaces_nt` directory and run `omarchy restart shell`.
+**Open in Marketplace** opens the [plugin listing](https://plugins.omarchy.org/plugin.html?id=bar.workspaces_nt) in your browser. The widget does not install code or restart the shell. GitHub releases may be newer than the reviewed version. Check the listing status and commit before updating.
 
-**Update** a Git-managed installation:
+For a Git-managed installation, use Omarchy's update command. It fetches the current upstream code, which may differ from the reviewed commit:
 
 ```bash
 omarchy plugin update bar.workspaces_nt

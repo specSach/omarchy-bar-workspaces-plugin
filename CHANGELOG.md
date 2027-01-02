@@ -1,5 +1,12 @@
 # История изменений · Release notes
 
+## 4.0.2
+
+- Удалён встроенный установщик обновлений. Вместо него в разделе «Что нового» появилась ссылка на Marketplace. Обновления устанавливаются средствами Omarchy.
+- Проверка GitHub читает только данные о релизах. Сохранились локальная история, кеш и настройка автоматической проверки.
+
+**English:** Removed the self-updater and its shell restart path. Open the Marketplace listing from **What's new** and use Omarchy to update. GitHub checks are informational only. Local notes, offline history and the automatic check preference are preserved.
+
 ## 4.0.1
 
 - Значок сохраняет точку захвата. После отпускания ПКМ он движется к итоговой позиции, когда Hyprland подтверждает перенос.

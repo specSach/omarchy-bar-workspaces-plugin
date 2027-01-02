@@ -18,16 +18,21 @@ Column {
   Local.Caption {
     width: parent.width; wrapMode: Text.Wrap
     text: page.t("Установлена ","Installed ")+page.news.current+
-      (page.news.available?page.t("   ·   Доступна ","   ·   Available ")+page.news.latest:"")
+      (page.news.available?"   ·   GitHub "+page.news.latest:"")
     color: page.panel.accent; font.bold: true
   }
   Local.Caption {
     width: parent.width; wrapMode: Text.Wrap; opacity: 0.75
-    text: (page.news.error==="edited"?page.t("Для обновления нужна чистая Git-установка на main. ","A clean Git install on main is required. "):
-      page.news.error==="failed"?page.t("Не удалось обновить плагин. ","Update failed. "):
+    text: (page.news.error==="cache"?page.t("Ошибка кеша релизов. ","Release cache error. "):
       page.news.error?page.t("Ошибка проверки. Показана сохранённая история. ","Check failed. Showing saved history. "):"")+
       (page.news.checked?page.t("Проверено: ","Checked: ")+new Date(page.news.checked).toLocaleString(Qt.locale(Commons.I18n.formatLocale),Locale.ShortFormat):
         page.t("Локальная история изменений","Local release history"))
+  }
+  Local.Caption {
+    visible: page.news.available
+    width: parent.width; wrapMode: Text.Wrap
+    text: page.t("Релиз на GitHub может быть новее проверенной версии. Перед обновлением сверьте коммит в Marketplace.",
+      "GitHub releases may be newer than the reviewed version. Check the commit in Marketplace before updating.")
   }
   Flow {
     width: parent.width; spacing: Style.space(6)
@@ -36,12 +41,11 @@ Column {
       text: page.news.busy?page.t("Подождите…","Working…"):page.t("Проверить","Check now")
       onClicked: page.news.check()
     }
-    Local.Press { text: "GitHub Releases ↗"; onClicked: Qt.openUrlExternally(page.news.repo+"/releases") }
     Local.Press {
-      visible: page.news.available; enabled: !page.news.busy && !page.panel.prefs.saving && !page.panel.prefs.error
-      text: page.t("Обновить","Update")
-      onClicked: page.panel.confirm(page.t("Установить релиз и перезапустить оболочку? Резервная копия сохранится.","Install release and restart the shell? A backup will be kept."),()=>page.news.install())
+      text: page.t("Открыть в Marketplace ↗","Open in Marketplace ↗")
+      onClicked: Qt.openUrlExternally(page.news.marketplace)
     }
+    Local.Press { text: "GitHub Releases ↗"; onClicked: Qt.openUrlExternally(page.news.repo+"/releases") }
     Local.Press { visible: page.news.available && page.news.ignored!==page.news.latest; text: page.t("Пропустить","Skip"); onClicked: page.news.skip() }
   }
   Repeater {
@@ -58,7 +62,8 @@ Column {
         Local.Press {
           alignLeft: true; width: parent.width; subtle: true
           text: (entry.open?"󰅀  ":"󰅂  ")+"v"+entry.modelData.version+
-            (entry.modelData.version===page.news.current?page.t("    Установлена","    Installed"):page.news.newer(entry.modelData.version,page.news.current)?"    NEW":"")
+            (entry.modelData.version===page.news.current?page.t("    Установлена","    Installed"):
+              page.news.newer(entry.modelData.version,page.news.current)?page.t("    Новая версия","    New release"):"")
           onClicked: page.expanded=entry.open?"":entry.modelData.version
         }
         Repeater {

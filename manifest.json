@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "bar.workspaces_nt",
   "name": "Workspaces NT",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "author": "specSach",
   "license": "MIT",
   "description": "Find a window by its app icon, preview workspace layouts and drag windows between workspaces right from the Omarchy bar. Includes eight styles, smooth transitions and per-monitor profiles.",

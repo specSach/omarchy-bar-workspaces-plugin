@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import qs.Commons as Commons
 
@@ -7,6 +6,7 @@ Item {
   id: news
   required property var panel
   readonly property string repo: "https://github.com/specSach/omarchy-bar-workspaces-plugin"
+  readonly property string marketplace: "https://plugins.omarchy.org/plugin.html?id=bar.workspaces_nt"
   readonly property string helper: decodeURIComponent(Qt.resolvedUrl("../helpers/release.py").toString().replace(/^file:\/\//,""))
   readonly property string statePath: Commons.Color.stateHome+"/omarchy/bar.workspaces_nt.updates.json"
   readonly property string current: local[0].version
@@ -17,9 +17,7 @@ Item {
   property string seen: ""
   property string ignored: ""
   property string error: ""
-  property bool installing: false
-  property string ticket: ""
-  readonly property bool busy: fetch.running || installing
+  readonly property bool busy: fetch.running
   readonly property var entries: remote.filter(r=>newer(r.version,current)).concat(local)
   readonly property string latest: entries[0].version
   readonly property bool available: latest!==current
@@ -37,10 +35,11 @@ Item {
   }
   function valid(list) {
     return Array.isArray(list) && list.length<=24 && list.every((r,i)=>
-      typeof r?.version==="string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(r.version) &&
+      typeof r?.version==="string" && /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(r.version) &&
+      Object.keys(r).length===3 &&
       (!i || newer(list[i-1].version,r.version)) && [r.ru,r.en].every(lines=>
         Array.isArray(lines) && lines.length>0 && lines.length<=12 &&
-        lines.every(s=>typeof s==="string" && s.length<=512)))
+        lines.every(s=>typeof s==="string" && s.length>0 && s.length<=512 && !/[\x00-\x1f\x7f-\x9f]/.test(s))))
   }
   function save() { cache.setText(JSON.stringify({seen,ignored,attempted,checked,remote})) }
   function read() { seen=current+":"+latest; save() }
@@ -51,30 +50,6 @@ Item {
     attempted=Date.now()
     save()
     fetch.running=true
-  }
-  function install() {
-    if (busy || !available || panel.prefs.saving || panel.prefs.error || panel.host.locked) return
-    installing=true
-    ticket=String(Date.now())
-    Quickshell.execDetached(["python3","-I",helper,"install",current,latest,ticket])
-  }
-  Timer {
-    interval: 180000; running: news.installing
-    onTriggered: { news.error="failed"; news.installing=false }
-  }
-  FileView {
-    path: Quickshell.env("XDG_RUNTIME_DIR")+"/bar.workspaces_nt.reply"
-    watchChanges: news.installing; printErrors: false
-    onFileChanged: reload()
-    onLoaded: {
-      try {
-        const x=JSON.parse(text())
-        if (news.installing && x.ticket===news.ticket) {
-          news.installing=false
-          news.error=x.status==="success"?"":x.status==="edited"?"edited":"failed"
-        }
-      } catch (_) {}
-    }
   }
   Component.onCompleted: {
     try {
