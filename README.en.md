@@ -1,8 +1,17 @@
-# Omarchy Bar Workspaces
+# Workspaces NT
 
-[Русский](README.md) · **English**
+[Русский](README.md) · **English** · [By specSach](https://github.com/specSach) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/specSach/omarchy-bar-workspaces-plugin/releases)
 
-I built this widget so I could find a window by its app icon even when I forgot which workspace it was on. I kept the numbers where they were: I still use <kbd>Super</kbd> + <kbd>1</kbd>…<kbd>0</kbd> to switch workspaces, and I can pick a specific window with the mouse.
+Find a window by its app icon, preview the layout of another workspace or right-drag a window there, all from the Omarchy bar. Your usual <kbd>Super</kbd> + <kbd>1</kbd>…<kbd>0</kbd> shortcuts still work.
+
+<p align="center">
+  <a href="preview.gif"><img src="preview.png" width="800" alt="Workspaces NT shows two browser windows and a terminal on workspace 2. Click to watch workspace switching and window transfers."></a>
+</p>
+
+[Watch Flow and drag-and-drop](preview.gif) · [Installation](#installation) · [Controls](#controls) · [Settings](#settings) · [Updates and removal](#updates-and-removal) · [FAQ](#faq)
+
+<details>
+<summary>How to pick a specific window from a group</summary>
 
 <p align="center">
   <img src="docs/preview-en.png" width="560" alt="Workspace 2 has three app icons and four windows. The popup lists two Zen Browser windows, a Foot terminal and Zed.">
@@ -10,11 +19,13 @@ I built this widget so I could find a window by its app icon even when I forgot 
 
 In the screenshot, two Zen Browser windows share one icon. To jump straight to the documentation, I hover over workspace **2** and pick **Omarchy Manual**. I don't have to switch workspaces first.
 
-[Installation](#installation) · [Controls](#controls) · [Settings](#settings) · [Updates and removal](#updates-and-removal) · [FAQ](#faq)
+</details>
 
 ## Installation
 
 I tested the plugin on **Omarchy 4.6.3** with Hyprland and the built-in Quickshell bar. It uses Omarchy shell components and needs no separate build step.
+
+**Dependencies.** Install with Git. The widget uses `hyprctl`, Omarchy's own utilities and GNU `find` for icon discovery. Release checks use Python 3. Updating from settings also requires Git and GNU `mv` with `--exchange` support. Copying titles and diagnostic reports requires `wl-copy` from `wl-clipboard`.
 
 ```bash
 omarchy plugin add https://github.com/specSach/omarchy-bar-workspaces-plugin.git --enable

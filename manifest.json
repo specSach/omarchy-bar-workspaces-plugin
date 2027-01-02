@@ -1,15 +1,16 @@
 {
   "schemaVersion": 1,
   "id": "bar.workspaces_nt",
-  "name": "Bar Workspaces NT",
+  "name": "Workspaces NT",
   "version": "4.0.1",
-  "author": "specSach (based on Omarchy Workspaces)",
-  "description": "Workspace numbers and grouped application icons for the Omarchy bar.",
+  "author": "specSach",
+  "license": "MIT",
+  "description": "Find a window by its app icon, preview workspace layouts and drag windows between workspaces right from the Omarchy bar. Includes eight styles, smooth transitions and per-monitor profiles.",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "WorkspaceStrip.qml" },
   "barWidget": {
-    "displayName": "Bar Workspaces NT",
-    "description": "Workspaces with application icons",
+    "displayName": "Workspaces NT",
+    "description": "Grouped app icons, window maps and drag-and-drop between workspaces",
     "category": "Compositor",
     "allowMultiple": false,
     "defaultSection": "left"
