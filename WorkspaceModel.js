@@ -96,11 +96,16 @@ function syncTiles(model, apps, capacity, maxIcons, overflow = true, ordered=fal
   if (end && model.get(end - 1).badge) end--
   for (const tile of desired.values()) model.insert(end++, tile)
   if (ordered) {
-    for (let i=0;i<tiles.length;i++) {
-      for (let j=i;j<model.count;j++) if (model.get(j).uid===tiles[i].uid) {
-        if (j!==i) model.move(j,i,1)
+    // Keep outgoing slots in place until their width reaches zero. Moving a
+    // survivor across one would skip the whole collapse in a single frame.
+    let slot = 0
+    for (const tile of tiles) {
+      while (slot < model.count && model.get(slot).leaving) slot++
+      for (let j=slot;j<model.count;j++) if (model.get(j).uid===tile.uid) {
+        if (j!==slot) model.move(j,slot,1)
         break
       }
+      slot++
     }
   }
 }

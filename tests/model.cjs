@@ -6,7 +6,7 @@ function load(file,names) {
   return vm.runInNewContext(source + "\n;({" + names + "})")
 }
 const o = load("Options.js","resolve,parse,blank,defaults,validOptions,ids,duration,enums")
-const m = load("WorkspaceModel.js","group,visibleApps,slots,menuRows,layout,masked,titles,tiles,moves")
+const m = load("WorkspaceModel.js","group,visibleApps,slots,menuRows,layout,masked,titles,tiles,moves,syncTiles")
 const catalog = load("settings/Catalog.js","sections,presets,search,visible,rows,categories,simpleKeys,navigation")
 const keys = new Set(catalog.sections.flat().map(row=>row[0]))
 keys.add("language")
@@ -93,6 +93,26 @@ assert.equal(m.titles({privacy:"apps"}),false)
 assert.equal(m.titles({privacy:"normal",privateTitles:true}),false)
 assert.equal(m.tiles(apps,{privacy:"full",group:true},{rules},null,[]).length,0)
 assert.equal(m.tiles(apps,{sort:"manual",group:true},{rules,order:["other"]},null,[])[0].id,"other")
+// A position-sorted strip must close the hole left by a departing window
+// gradually. A model move across that hole causes a one-frame jump.
+const slots=[]
+const model={
+  get count(){return slots.length},
+  get:i=>slots[i],
+  set:(i,v)=>slots[i]=v,
+  setProperty:(i,k,v)=>slots[i][k]=v,
+  insert:(i,v)=>slots.splice(i,0,v),
+  move:(i,j,n)=>slots.splice(j,0,...slots.splice(i,n))
+}
+const sync=keys=>m.syncTiles(model,keys.map(key=>({key,id:key,name:key,icon:key})),3,3,true,true)
+sync(["a","b","c"])
+const last=slots[2]
+sync(["a","c"])
+assert.equal(slots[1].leaving,true)
+assert.equal(slots[2],last)
+sync(["c","a","b"])
+assert.deepEqual(slots.map(s=>s.appId),["c","a","b"])
+assert.ok(slots.every(s=>!s.leaving))
 rows[0].lastIpcObject={at:[-1500,20],size:[800,600]}
 rows[1].lastIpcObject={at:[-700,20],size:[800,600]}
 rows[2].lastIpcObject={at:[0,0],size:[0,0]}

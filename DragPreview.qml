@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import "." as Local
+import "WorkspaceModel.js" as Apps
 
 Rectangle {
   id: preview
@@ -10,51 +11,113 @@ Rectangle {
   property string letter: ""
   property string key: ""
   property string appId: ""
+  property string address: ""
   property Item destination: null
+  property var waitingFor: null
+  property real grabOffset: 0
+  property real cursor: 0
   property real start: 0
+  property real end: 0
+  property real leg: 0
   property real progress: 0
+  property real arcHeight: 0
   readonly property bool vertical: host.vertical
   readonly property bool flow: host.opts.motion==="flow"
   readonly property bool blocked: !host.opts.dragPreview || !host.available || host.hiddenApp(appId)
-  readonly property real lift: flow && destination ? 4*progress*(1-progress)*Math.min(3,Math.max(0,(host.barSize-host.iconSize)/2-1)):0
+  readonly property real lift: flow && destination ? 4*progress*(1-progress)*arcHeight : 0
   readonly property real cross: (host.barSize-width)/2-lift
+  readonly property real handoff: progress>=1 ? 1 : Math.max(0,(progress-0.93)/0.07)
   onBlockedChanged: if (blocked) cancel()
-  onDestinationChanged: if (!destination && flight.running) cancel()
+  onDestinationChanged: if (!destination && (flight.running || timeout.running)) cancel()
   onVerticalChanged: if (destination) cancel()
   function cancel() {
+    timeout.stop()
     flight.stop()
+    waitingFor=null
     destination=null
     progress=1
   }
   readonly property bool dragging: host.opts.dragPreview && !!host.dragWindow && pointerArea.containsMouse
-  readonly property real cursor: presence > 0 ? (vertical ? pointerArea.mouseY : pointerArea.mouseX) + Style.space(7) : 0
-  readonly property real end: destination ? destination.iconCenter(key) - width / 2 : start
-  readonly property real position: Util.clamp(destination ? start + progress * (end - start) : cursor,
-    0, Math.max(0,(vertical ? parent.height : parent.width) - width))
+  readonly property real position: destination ? start + (progress-leg)/(1-leg) * (end-start) : cursor
 
-  function prepare(app) {
-    flight.stop()
-    destination = null
+  // Keep the original contact point. A mouse event maps directly to one
+  // position, without a trailing animation or a jump at the drag threshold.
+  function track(x,y) {
+    cursor = Util.clamp((vertical ? y : x) + grabOffset - width/2, 0,
+      Math.max(0,(vertical ? parent.height : parent.width) - width))
+  }
+  function prepare(app,center=0,x=0,y=0) {
+    cancel()
+    grabOffset = center - (vertical ? y : x)
+    track(x,y)
     progress = 0
     appId = app.id
     iconUrl = host.iconFor(app)
     letter = app.name.charAt(0).toUpperCase()
     key = app.key
   }
-  function land(app, source, target) {
+  function land(app, source, target, win) {
     if (!source || !target || !flight.duration || host.hiddenApp(app.id)) return
     if (!dragging) prepare(app)
-    start = dragging ? position : source.iconCenter(key) - width / 2
-    progress = 0
-    destination = target
-    flight.restart()
+    else key = app.key
+    address = Apps.addressOf(win)
+    begin(dragging ? cursor : source.iconCenter(key) - width/2, target, win)
   }
-  function fly(app,origin,target) {
-    if (!flow || !target || !flight.duration || dragging || host.hiddenApp(app.id)) return
+  function fly(app,origin,target,addr="") {
+    if (!target || !flight.duration || dragging || host.hiddenApp(app.id)) return
+    const from = destination && key===app.key ? position : origin-width/2
     prepare(app)
-    start=origin-width/2
-    destination=target
-    flight.restart()
+    address = addr
+    begin(from,target,null)
+  }
+  function begin(from,target,win) {
+    start = end = cursor = from
+    leg = progress = 0
+    arcHeight = 0
+    waitingFor = win
+    destination = target
+    timeout.restart()
+    Qt.callLater(settle)
+  }
+  // Hyprland publishes the move asynchronously. Hold the drop point until
+  // the receiving model confirms it, rather than flying to a guessed center.
+  Timer {
+    id: timeout
+    interval: 150
+    onTriggered: {
+      preview.waitingFor = null
+      preview.destination = null
+    }
+  }
+  function settle() {
+    if (!destination || blocked) return
+    if (!host.ids.includes(destination.workspaceId)) { cancel(); return }
+    if (waitingFor && !destination.tileApps.some(a=>a.windows.includes(waitingFor))) return
+    const strip = host.ribbon
+    let offset = 0
+    for (let i=0; i<strip.delegates.count; i++) {
+      const desk = strip.delegates.itemAt(i)
+      if (!desk || !host.ids.includes(desk.workspaceId)) continue
+      const span = desk.settledSpan(key)
+      if (desk === destination) {
+        const goal = offset + span.center - width/2
+        if (flight.running && (goal===end || progress>=1)) return
+        // A late sort or topology change starts a new segment at the
+        // rendered pixel, without resetting the arc or the handoff clock.
+        const here = position
+        leg = progress
+        start = here
+        end = goal
+        waitingFor = null
+        timeout.stop()
+        if (!flight.running) {
+          arcHeight = Math.min(3,Math.abs(end-start)/12,Math.max(0,(host.barSize-host.iconSize)/2-1))
+          flight.start()
+        }
+        return
+      }
+      offset += span.size + strip.grid.spacing
+    }
   }
   NumberAnimation {
     id: flight
@@ -62,14 +125,14 @@ Rectangle {
     property: "progress"
     to: 1
     duration: preview.host.duration(200,"moveMs")
-    onDurationChanged: if (!duration && running) preview.cancel()
+    onDurationChanged: if (!duration && preview.destination) preview.cancel()
     easing.type: Easing.Bezier
-    easing.bezierCurve: [0.27,0.12,0.24,1,1,1]
+    easing.bezierCurve: [0.22,0.35,0.32,1,1,1]
     onFinished: preview.destination = null
   }
-  property real presence: dragging || destination ? 1 : 0
+  property real presence: (dragging || destination) && !blocked ? 1 : 0
   Behavior on presence { NumberAnimation { duration: preview.host.duration(90,"hoverMs"); easing.type: Easing.OutCubic } }
-  opacity: presence * (flow?Math.min(1,(1-progress)*5):(1 - Math.pow(progress, 5)))
+  opacity: presence * (1-handoff)
   visible: !blocked && opacity > 0
   width: host.iconSize + Style.space(flow?2:6)
   height: width

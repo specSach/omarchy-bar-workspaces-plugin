@@ -1,5 +1,13 @@
 # История изменений · Release notes
 
+## 4.0.1
+
+- Значок сохраняет точку захвата. После отпускания ПКМ он движется к итоговой позиции, когда Hyprland подтверждает перенос.
+- В динамическом режиме освободившийся стол плавно сворачивается. При сортировке по позиции оставшиеся иконки сдвигаются вместе с ним.
+- Быстрое подтверждение переноса больше не запускает второй перелёт. В учебном примере значок теперь следует за курсором.
+
+**English:** Dragging preserves the grab point and lands on the final slot after Hyprland confirms the move. Empty dynamic workspaces collapse smoothly, neighboring icons keep their places during removal, and a quick drop no longer starts a second flight. The interactive guide uses the same drag behavior.
+
 ## 4.0.0
 
 - **Основной режим** — семь параметров на одном экране, галерея из восьми стилей и интерактивный пример. Кнопки «Переход», «Открыть» и «Перенос» используют учебные окна.

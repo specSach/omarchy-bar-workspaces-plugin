@@ -23,7 +23,7 @@ Rectangle {
   readonly property bool available: visible
   readonly property var focusClient: scenario===2 ? delegates.itemAt(ids.indexOf(2))?.apps[0]?.windows[windowIndex]||null:null
   function hiddenApp(id) { return opts.icons==="none" || opts.style==="numbers" || Apps.masked(opts,config.rules,id) || config.rules[id]?.policy==="hide" }
-  onScenarioChanged: { movedTo=1; windowIndex=0; extra=false; transferred=false; ghost.cancel() }
+  onScenarioChanged: { movedTo=1; windowIndex=0; extra=false; transferred=false; dragWindow=null; ghost.cancel() }
   property int selected: 2
   readonly property var scenarios: panel.t(
     ["Обычный","Много окон","Группы","Пустые столы","Перенос","Срочное окно","Карточка","Вертикально"],
@@ -32,7 +32,7 @@ Rectangle {
   readonly property var ids: idKey ? idKey.split(",").map(Number) : []
   readonly property string idKey: {
     const own = new Map()
-    for (let i=1;i<=5;i++) own.set(i,workspaceById(i).toplevels.values.length > 0)
+    for (let i=1;i<=5;i++) own.set(i,(scenario===4 && i===1) || workspaceById(i).toplevels.values.length > 0)
     return O.ids(opts,0,selected,own,[]).join(",")
   }
   readonly property var capacities: {
@@ -58,7 +58,7 @@ Rectangle {
   readonly property int pitch: extent + Style.space(opts.iconGap)
   readonly property int numberSize: Style.space((opts.style==="compact"?12:16)+opts.padding*2)
   readonly property var menuTarget: null
-  readonly property var dragWindow: null
+  property var dragWindow: null
   readonly property var hovered: pointed
   readonly property color emptyInk: colors.empty || panel.ink
   readonly property alias colors: palette
@@ -75,9 +75,10 @@ Rectangle {
     if (scenario===1 && id===2) list = [0,1,2,3,4,5,6,7,8]
     if (scenario===2 && id===2) list = [0,0,0,1,1]
     if (scenario===3) list = []
-    if (scenario===4 && movedTo!==1) {
-      if (id===1) list=[]
-      if (id===movedTo) list=list.concat([6])
+    if (scenario===4) {
+      if (id===2) list=[0]
+      if (movedTo!==1 && id===1) list=[]
+      if (movedTo!==1 && id===movedTo) list.push(6)
     }
     return {toplevels:{values:list.map((n,i)=>({wayland:{appId:names[n]},address:String(100+id*10+i),urgent:scenario===5 && id===1}))}}
   }
@@ -100,7 +101,10 @@ Rectangle {
     if (guide) movedTo=to
     else transferred=!transferred
     const incoming=dest?.tileApps.find(a=>a.id===app?.id)
-    if (origin>=0 && incoming && opts.dragPreview) ghost.fly(incoming,origin,dest)
+    if (origin>=0 && incoming && opts.dragPreview) {
+      if (dragWindow) ghost.land(incoming,source,dest,null)
+      else ghost.fly(incoming,origin,dest)
+    }
   }
   function play() {
     if (scenario===4) move(movedTo===1?2:1)
@@ -150,12 +154,29 @@ Rectangle {
         const p=grid.mapFromItem(this,m.x,m.y)
         return grid.childAt(p.x,p.y)?.workspaceId||0
       }
-      onPressed: m=>origin=at(m)
-      onPositionChanged: m=>sample.pointed=delegates.itemAt(sample.ids.indexOf(at(m)))
+      onPressed: m=>{
+        origin=at(m)
+        if (sample.scenario!==4 || m.button!==Qt.RightButton || origin!==sample.movedTo) return
+        const source=delegates.itemAt(sample.ids.indexOf(origin))
+        const app=source?.appAt(area,m.x,m.y)
+        if (app?.id!==sample.names[6]) return
+        const p=grid.mapFromItem(area,m.x,m.y)
+        ghost.prepare(app,source.iconCenter(app.key),p.x,p.y)
+        sample.dragWindow={workspace:{id:origin}}
+      }
+      onPositionChanged: m=>{
+        sample.pointed=delegates.itemAt(sample.ids.indexOf(at(m)))
+        if (sample.dragWindow) {
+          const p=grid.mapFromItem(area,m.x,m.y)
+          ghost.track(p.x,p.y)
+        }
+      }
       onExited: sample.pointed=null
+      onCanceled: sample.dragWindow=null
       onReleased: m=>{
         const dest=at(m)
         if (sample.scenario===4 && m.button===Qt.RightButton && origin===sample.movedTo && dest && dest!==origin) sample.move(dest)
+        sample.dragWindow=null
       }
       onClicked: m => {
         if (m.button!==Qt.LeftButton) return

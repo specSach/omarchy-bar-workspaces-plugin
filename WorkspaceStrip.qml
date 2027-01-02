@@ -430,9 +430,29 @@ BarWidget {
   readonly property string idKey: workspaceIds().join(",")
   readonly property var ids: idKey ? idKey.split(",").map(Number) : []
   ListModel { id: desks }
+  function deskFor(id) {
+    for (let i=0; i<workspaces.count; i++) {
+      const desk=workspaces.itemAt(i)
+      if (desk?.workspaceId===id && !desk.closing) return desk
+    }
+    return null
+  }
   function syncDesks() {
     if (menuTarget && !ids.includes(menuTarget.modelData)) close()
-    Apps.reconcile(desks, ids.map(id => ({uid: String(id), workspaceId: id})))
+    const rows = ids.map(id => ({uid: String(id), workspaceId: id}))
+    const animate = available && opts.display==="dynamic" && duration(175,"hideMs")>0
+    for (let i=0; i<workspaces.count; i++) {
+      const desk=workspaces.itemAt(i)
+      if (!desk) continue
+      if (ids.includes(desk.workspaceId)) {
+        if (desk.closing) desk.revive()
+      } else if (animate && desk.length>0 && (desk.closing || preview.destination || transfer)) {
+        if (!desk.closing) desk.retire()
+        rows.splice(i,0,{uid:String(desk.workspaceId),workspaceId:desk.workspaceId})
+      }
+    }
+    Apps.reconcile(desks,rows)
+    if (preview.destination) Qt.callLater(preview.settle)
     Qt.callLater(pointer.retarget)
   }
   Component.onCompleted: syncDesks()
@@ -508,7 +528,9 @@ BarWidget {
     const [raw,id]=data.split(",",2)
     const addr=Apps.addressOf({address:raw}), to=Number(id)
     if (!addr || !Number.isInteger(to) || to<=0 || blockOf(to)!==block) return
-    if (preview.destination?.workspaceId===to && preview.visible) return
+    // A very fast drop can be acknowledged before the first painted frame.
+    // Deduplicate by client, not by whether its fade-in is already visible.
+    if (preview.destination?.workspaceId===to && preview.address===addr) return
     for (let i=0;i<workspaces.count;i++) {
       const source=workspaces.itemAt(i)
       if (!source || source.workspaceId===to) continue
@@ -529,10 +551,10 @@ BarWidget {
   function completeTransfer(last=false) {
     const job=transfer
     transfer=null
-    if (!job?.win || !available || !opts.dragPreview || hiddenApp(job.app.id)) return
-    const dest=workspaces.itemAt(ids.indexOf(job.to))
+    if (!job?.win || !available || !opts.dragPreview || opts.motion!=="flow" || hiddenApp(job.app.id)) return
+    const dest=deskFor(job.to)
     if (job.win.workspace?.id===job.to && dest?.workspaceId===job.to && dest.tileApps.some(a=>a.windows.includes(job.win)))
-      preview.fly(job.app,job.origin,dest)
+      preview.fly(job.app,job.origin,dest,Apps.addressOf(job.win))
     else if (!last) { transfer=job; transferDelay.restart() }
   }
 
@@ -541,11 +563,11 @@ BarWidget {
     if (!addr || !Hyprland.toplevels.values.includes(win) || !ids.includes(target)
         || !win.workspace || win.workspace.id === target) return
     close()
-    const source = workspaces.itemAt(ids.indexOf(win.workspace.id))
-    const destination = workspaces.itemAt(ids.indexOf(target))
+    const source = deskFor(win.workspace.id)
+    const destination = deskFor(target)
     if (source && source.modelData === win.workspace.id && destination && destination.modelData === target) {
       const app = source.tileApps.find(a => a.windows.includes(win))
-      if (app && opts.dragPreview) preview.land(app, source, destination)
+      if (app && opts.dragPreview) preview.land(app, source, destination, win)
     }
     dispatch('hl.dsp.window.move({ workspace = "' + target + '", follow = false, window = "' + addr + '" })')
   }
@@ -555,7 +577,7 @@ BarWidget {
     const step = Util.wheelSteps(windowWheel, delta)
     windowWheel = step.remainder
     if (!step.steps) return
-    const item = workspaces.itemAt(ids.indexOf(activeWorkspaceId()))
+    const item = deskFor(activeWorkspaceId())
     if (!item || !item.shown) return
     const windows = []
     for (const app of item.apps) for (const win of app.windows) windows.push(win)
@@ -597,7 +619,7 @@ BarWidget {
     enterDelay.stop()
     if (hovered) {
       leaveDelay.stop()
-      if (pointer.pressed || dragWindow || !available) return
+      if (pointer.pressed || dragWindow || !available || pointer.reflowing) return
       if (menuRequested && menuTarget === hovered) return
       if (!hovered.occupied || !opts.hoverMenu) close()
       else if (menu?.visible || menuRequested) showMenu(hovered)
@@ -678,7 +700,14 @@ BarWidget {
       const item = grid.childAt(x, y)
       return item instanceof Local.Capsule && root.ids.includes(item.modelData) ? item : null
     }
-    function retarget() { root.hovered = containsMouse || pressed ? at(mouseX, mouseY) : null }
+    // A neighbouring desk sliding under a stationary cursor after a drop
+    // should update the highlight without opening its window card.
+    property bool reflowing: false
+    function retarget() {
+      reflowing = !!preview.destination
+      root.hovered = containsMouse || pressed ? at(mouseX, mouseY) : null
+      reflowing = false
+    }
     onEntered: root.hovered = at(mouseX, mouseY)
     onExited: root.hovered = null
     onPositionChanged: mouse => {
@@ -687,6 +716,7 @@ BarWidget {
         dragging = true
         root.close()
       }
+      if (dragging) preview.track(mouse.x,mouse.y)
     }
     onPressed: mouse => {
       root.close()
@@ -709,7 +739,9 @@ BarWidget {
       if (app) {
         const current = root.currentWindow()
         candidate = app.windows.includes(current) ? current : app.windows[0]
-        preview.prepare(app)
+        transferDelay.stop()
+        root.transfer=null
+        preview.prepare(app,pressedItem.iconCenter(app.key),mouse.x,mouse.y)
       }
     }
     function resetPress() {
@@ -722,7 +754,10 @@ BarWidget {
     onReleased: mouse => {
       if (canceledDrag || !root.available) { resetPress(); return }
       const item = at(mouse.x, mouse.y)
-      if (item && root.dragWindow && mouse.button === Qt.RightButton) root.moveWindow(root.dragWindow, item.modelData)
+      if (item && root.dragWindow && mouse.button === Qt.RightButton) {
+        preview.track(mouse.x,mouse.y)
+        root.moveWindow(root.dragWindow, item.modelData)
+      }
       else if (item && item === pressedItem) {
         if (mouse.button === Qt.MiddleButton && root.opts.middleMove && item.overNumber(pointer, mouse.x, mouse.y))
           root.moveWindow(root.currentWindow(), item.modelData)

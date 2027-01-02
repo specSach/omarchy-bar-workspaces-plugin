@@ -1,5 +1,16 @@
 [
   {
+    "version": "4.0.1",
+    "ru": [
+      "При перетаскивании значок сохраняет точку захвата. После отпускания он плавно перемещается на своё место, даже если исходный стол исчезает.",
+      "Исправлены скачки соседних значков при сортировке по позиции и повторный запуск анимации при быстром переносе."
+    ],
+    "en": [
+      "Dragged icons keep their grab point and glide into their final slot, even when the original workspace disappears.",
+      "Fixed neighboring icons jumping in position order and duplicate animations on quick drops."
+    ]
+  },
+  {
     "version": "4.0.0",
     "ru": [
       "Основной режим собирает семь настроек на одном экране. В расширенном все возможности распределены по шести разделам. Смена режима сохраняет ваши параметры.",

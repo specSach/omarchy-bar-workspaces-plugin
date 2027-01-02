@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "bar.workspaces_nt",
   "name": "Bar Workspaces NT",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "author": "specSach (based on Omarchy Workspaces)",
   "description": "Workspace numbers and grouped application icons for the Omarchy bar.",
   "kinds": ["bar-widget"],

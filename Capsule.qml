@@ -20,7 +20,7 @@ Item {
   readonly property var tileApps: opts.icons === "none" || opts.style === "numbers" || opts.privacy==="full" || (opts.icons === "active" && !shown)
     ? [] : Apps.tiles(apps,opts,host.config,opts.activeFirst && shown ? host.currentWindow() : null,opts.sort==="opened"?host.opening:[]).concat(host.pinsFor(modelData,apps))
   readonly property int appCount: apps.length
-  readonly property int capacity: host.capacities[host.ids.indexOf(modelData)] || 0
+  readonly property int capacity: host.capacities[slotIndex] || 0
   readonly property int limit: host.maxIcons
   readonly property bool shown: host.activeWorkspaceId() === modelData
   readonly property bool hovered: host.hovered === capsule
@@ -55,11 +55,37 @@ Item {
       : colors.guard(background, Util.mix(colors.surfaceInk, colors.accentInk, selection))
     return fillLevel === 1 ? text : Util.mix(Util.alpha(host.emptyInk, 0.6), text, fillLevel)
   }
-  readonly property int before: index > 0 && host.blockOf(modelData) !== host.block
-    && host.blockOf(host.ids[index - 1]) === host.block ? host.guestGap : 0
-  readonly property real length: before + (opts.fixedWidth ? host.numberSize + capacity * host.pitch : vertical ? strip.implicitHeight : strip.implicitWidth)
+  readonly property int slotIndex: host.ids.indexOf(modelData)
+  readonly property int before: slotIndex > 0 && host.blockOf(modelData) !== host.block
+    && host.blockOf(host.ids[slotIndex - 1]) === host.block ? host.guestGap : 0
+  readonly property real length: closing ? closingSize :
+    before + (opts.fixedWidth ? host.numberSize + capacity * host.pitch : vertical ? strip.implicitHeight : strip.implicitWidth)
   width: vertical ? host.barSize : length
   height: vertical ? length : host.barSize
+  // Keep the last measured span during a dynamic removal. The model no
+  // longer owns this workspace, so it must not be a pointer target.
+  property bool closing: false
+  property real closingSize: 0
+  property real closingStart: 0
+  enabled: !closing
+  clip: closing
+  opacity: closing ? Math.max(0,closingSize / Math.max(1,closingStart)) : 1
+  function retire() {
+    closingStart = closingSize = length
+    closing = true
+    collapse.start()
+  }
+  function revive() {
+    collapse.stop()
+    closing = false
+  }
+  NumberAnimation {
+    id: collapse
+    target: capsule; property: "closingSize"; to: 0
+    duration: host.duration(175,"hideMs")
+    easing.type: Easing.OutCubic
+    onFinished: Qt.callLater(host.syncDesks)
+  }
 
   ListModel { id: tiles }
   property var previousApps: []
@@ -71,6 +97,7 @@ Item {
       const visible=real.length>=Math.min(capacity,limit) ? real : tileApps.slice(0,Math.min(limit,capacity))
       previousApps=opts.motion==="flow" && opts.dragPreview?real:[]
       Apps.syncTiles(tiles,visible,capacity,limit,opts.overflow,opts.sort!=="stable")
+      if (host.flight?.destination) Qt.callLater(host.flight.settle)
     }
   }
   function collect() {
@@ -100,7 +127,7 @@ Item {
     }
     return null
   }
-  // Follow the incoming tile while its neighbours expand or collapse.
+  // The press originates in rendered coordinates, including partial slots.
   function iconCenter(key,strict=false) {
     const origin = (vertical ? y : x) + before
     for (let i = 0; i < icons.count; i++) {
@@ -109,6 +136,23 @@ Item {
       return origin + (vertical ? tile.y + tile.height / 2 : tile.x + tile.width / 2) - strip.offset
     }
     return strict?-1:origin + (length - before) / 2
+  }
+
+  // Predict the settled geometry from the actual visual order, ignoring
+  // collapsing slots and the Grid's not-yet-positioned (x=0) new delegates.
+  function settledSpan(key) {
+    let count = 0, index = -1, badge = -1
+    for (let i = 0; i < tiles.count; i++) {
+      const tile = tiles.get(i)
+      if (tile.leaving) continue
+      if (tile.uid === "app:" + key) index = count
+      if (tile.badge) badge = count
+      count++
+    }
+    const size = opts.fixedWidth ? host.numberSize + capacity * host.pitch : numberExtent + count * host.pitch
+    if (index < 0) index = badge
+    return {size: before + size, center: before + (index < 0 ? size / 2 :
+      numberExtent + (index + 0.5) * host.pitch - Style.space(opts.padding))}
   }
 
   Rectangle {
@@ -221,7 +265,7 @@ Item {
         required property bool leaving
         readonly property Item hitArea: hit
         readonly property var app: badge || leaving ? null : capsule.tileApps.find(a => "app:" + a.key === uid)
-        readonly property bool receiving: host.flight.destination===capsule && host.flight.flow &&
+        readonly property bool receiving: host.flight.destination===capsule &&
           host.flight.key===tile.app?.key && tile.app?.windows.length===1
         readonly property var focusClient: capsule.shown && tile.app?.windows.includes(host.focusClient)?host.focusClient:null
         onFocusClientChanged: if (focusClient && capsule.ready && tile.entered && opts.motion==="flow") pulse.restart()
@@ -277,7 +321,7 @@ Item {
                        host.y + capsule.y + strip.y + tile.y)
           width: host.iconSize
           height: width
-          opacity: tile.entered && !tile.leaving ? tile.receiving?Math.max(0,5*host.flight.progress-4):tile.app?.launch ? 0.53 : 1 : 0
+          opacity: tile.entered && !tile.leaving ? tile.receiving ? host.flight.handoff : tile.app?.launch ? 0.53 : 1 : 0
           Behavior on opacity {
             enabled: capsule.ready && !tile.receiving
             NumberAnimation { duration: tile.leaving ? host.duration(100,"hideMs") : host.duration(160,"showMs"); easing.type: Easing.OutCubic }
